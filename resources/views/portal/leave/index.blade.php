@@ -14,7 +14,13 @@
                 </h1>
                 <p class="text-white/60 text-sm mt-0.5">Kelola permohonan cuti Anda</p>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex items-center gap-2 flex-wrap">
+                @if(auth()->user()->isAdmin() || auth()->user()->isExecutiveOrAbove() || auth()->user()->isInDivision('ie'))
+                <a href="{{ route('portal.leave.manage') }}"
+                   class="inline-flex items-center gap-2 px-4 py-2 bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 hover:text-white text-sm font-semibold rounded-xl border border-rose-500/40 transition-all duration-200">
+                    <i class="fas fa-user-shield"></i> Kelola & Hapus Cuti (IE)
+                </a>
+                @endif
                 <a href="{{ route('portal.leave.public-list') }}"
                    class="inline-flex items-center gap-2 px-4 py-2 bg-white/10 hover:bg-white/15 text-rose-300 hover:text-white text-sm font-semibold rounded-xl border border-rose-500/30 transition-all duration-200">
                     <i class="fas fa-users"></i> Lihat Jadwal Cuti Medis

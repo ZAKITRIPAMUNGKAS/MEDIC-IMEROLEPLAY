@@ -583,6 +583,7 @@ Route::middleware(['auth', 'alta_only'])->prefix('portal')->name('portal.')->gro
         Route::get('/{leave}',    [\App\Http\Controllers\Portal\LeaveRequestController::class, 'show'])->name('show');
         Route::post('/{leave}/approve', [\App\Http\Controllers\Portal\LeaveRequestController::class, 'approve'])->name('approve');
         Route::post('/{leave}/reject',  [\App\Http\Controllers\Portal\LeaveRequestController::class, 'reject'])->name('reject');
+        Route::post('/{leave}/delete',  [\App\Http\Controllers\Portal\LeaveRequestController::class, 'destroy'])->name('delete');
         Route::delete('/{leave}',       [\App\Http\Controllers\Portal\LeaveRequestController::class, 'destroy'])->name('destroy');
     });
 

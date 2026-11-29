@@ -74,16 +74,23 @@ class IeLeaveDeleteTest extends TestCase
         $manageResponse = $this->actingAs($ieUser)->get(route('portal.leave.manage'));
         $manageResponse->assertStatus(200);
         $manageResponse->assertSee('id="leaveBulkDeleteForm"', false);
-        $manageResponse->assertSee('data-delete-url="' . route('portal.leave.destroy', $leave1) . '"', false);
+        $manageResponse->assertSee('data-delete-url="' . route('portal.leave.delete', $leave1) . '"', false);
 
-        // Single delete by IE
-        $singleDelete = $this->actingAs($ieUser)->delete(route('portal.leave.destroy', $leave1));
+        // IE public-list page also shows delete controls and link to manage
+        $publicListResponse = $this->actingAs($ieUser)->get(route('portal.leave.public-list'));
+        $publicListResponse->assertStatus(200);
+        $publicListResponse->assertSee(route('portal.leave.manage'), false);
+        $publicListResponse->assertSee(route('portal.leave.delete', $leave1), false);
+
+        // Single delete via POST /portal/leave/{leave}/delete by IE
+        $singleDelete = $this->actingAs($ieUser)->post(route('portal.leave.delete', $leave1));
         $singleDelete->assertRedirect();
         $singleDelete->assertSessionHas('success');
         $this->assertDatabaseMissing('leave_requests', ['id' => $leave1->id]);
 
-        // Bulk delete by IE
-        $bulkDelete = $this->actingAs($ieUser)->post(route('portal.leave.bulk-destroy'), [
+        // Bulk delete by IE (including when user hospital is empty string)
+        $ieUser->update(['hospital' => '']);
+        $bulkDelete = $this->actingAs($ieUser->fresh())->post(route('portal.leave.bulk-destroy'), [
             'ids' => [$leave2->id, $leave3->id],
         ]);
         $bulkDelete->assertRedirect();
@@ -96,6 +103,14 @@ class IeLeaveDeleteTest extends TestCase
     {
         $regularStaff = $this->createUserWithDivision(null, 'perawat', 1);
         $leave = $this->createLeaveFor($regularStaff);
+
+        $publicListResponse = $this->actingAs($regularStaff)->get(route('portal.leave.public-list'));
+        $publicListResponse->assertStatus(200);
+        $publicListResponse->assertDontSee(route('portal.leave.delete', $leave), false);
+
+        $this->actingAs($regularStaff)
+            ->post(route('portal.leave.delete', $leave))
+            ->assertStatus(403);
 
         $this->actingAs($regularStaff)
             ->delete(route('portal.leave.destroy', $leave))

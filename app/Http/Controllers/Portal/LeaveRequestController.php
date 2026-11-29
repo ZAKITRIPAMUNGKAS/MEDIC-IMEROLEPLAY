@@ -132,15 +132,29 @@ class LeaveRequestController extends Controller
             $sortBy = 'start_date';
         }
 
+        $actorHospital = $this->normalizedHospital($user);
         $query = LeaveRequest::with(['user:id,name,staff_id,hospital', 'approvedBy:id,name'])
             ->where('status', 'approved')
             ->where('end_date', '>=', Carbon::today()->subDays(7)) // Tampilkan yang baru saja/sedang/akan cuti
-            ->whereHas('user', fn($q) => $q->where('hospital', $user->hospital ?? 'alta'))
+            ->where(function ($q) use ($actorHospital, $user) {
+                if (!$user->isAdmin()) {
+                    $q->whereHas('user', function ($uq) use ($actorHospital) {
+                        if ($actorHospital === 'alta') {
+                            $uq->whereNull('hospital')
+                                ->orWhere('hospital', '')
+                                ->orWhere('hospital', 'alta');
+                        } else {
+                            $uq->where('hospital', $actorHospital);
+                        }
+                    });
+                }
+            })
             ->orderBy($sortBy, $sortDir);
 
         $leaves = $query->paginate(25)->withQueryString();
+        $canDeleteLeave = $this->canDeleteLeave($user);
 
-        return view('portal.leave.public-list', compact('leaves', 'sortBy', 'sortDir'));
+        return view('portal.leave.public-list', compact('leaves', 'sortBy', 'sortDir', 'canDeleteLeave'));
     }
 
     public function show(LeaveRequest $leave)
@@ -187,10 +201,19 @@ class LeaveRequestController extends Controller
         $this->checkCanApprove();
 
         $user  = Auth::user();
+        $actorHospital = $this->normalizedHospital($user);
         $query = LeaveRequest::with(['user:id,name,staff_id', 'approvedBy:id,name,staff_id'])
-            ->where(function ($q) use ($user) {
+            ->where(function ($q) use ($user, $actorHospital) {
                 if (!$user->isAdmin()) {
-                    $q->whereHas('user', fn($u) => $u->where('hospital', $user->hospital ?? 'alta'));
+                    $q->whereHas('user', function ($u) use ($actorHospital) {
+                        if ($actorHospital === 'alta') {
+                            $u->whereNull('hospital')
+                                ->orWhere('hospital', '')
+                                ->orWhere('hospital', 'alta');
+                        } else {
+                            $u->where('hospital', $actorHospital);
+                        }
+                    });
                 }
             })
             ->latest();
@@ -219,8 +242,8 @@ class LeaveRequestController extends Controller
         }
 
         if (!$user->isAdmin()) {
-            $ownerHospital = strtolower(trim($record->user?->hospital ?? 'alta'));
-            $actorHospital = strtolower(trim($user->hospital ?? 'alta'));
+            $ownerHospital = $this->normalizedHospital($record->user);
+            $actorHospital = $this->normalizedHospital($user);
             if ($ownerHospital !== $actorHospital) {
                 abort(403, 'Anda tidak berwenang menghapus cuti lintas rumah sakit.');
             }
@@ -253,8 +276,16 @@ class LeaveRequestController extends Controller
 
         $query = LeaveRequest::whereIn('id', $ids);
         if (!$user->isAdmin()) {
-            $actorHospital = $user->hospital ?? 'alta';
-            $query->whereHas('user', fn ($u) => $u->where('hospital', $actorHospital));
+            $actorHospital = $this->normalizedHospital($user);
+            $query->whereHas('user', function ($u) use ($actorHospital) {
+                if ($actorHospital === 'alta') {
+                    $u->whereNull('hospital')
+                        ->orWhere('hospital', '')
+                        ->orWhere('hospital', 'alta');
+                } else {
+                    $u->where('hospital', $actorHospital);
+                }
+            });
         }
 
         $deletedCount = $query->delete();
@@ -263,6 +294,13 @@ class LeaveRequestController extends Controller
     }
 
     // ─── Helpers ──────────────────────────────────────────────────────────────
+
+    private function normalizedHospital(?User $user): string
+    {
+        $value = strtolower(trim((string) ($user?->hospital ?? '')));
+
+        return $value !== '' ? $value : 'alta';
+    }
 
     private function authorizeView(LeaveRequest $leave): void
     {

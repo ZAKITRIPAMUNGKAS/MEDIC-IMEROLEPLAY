@@ -27,12 +27,40 @@
             </div>
 
             <div class="flex items-center gap-2 flex-wrap">
+                @php
+                    $canDeleteLeave = $canDeleteLeave ?? (auth()->user()->isAdmin() || auth()->user()->isExecutiveOrAbove() || auth()->user()->isInDivision('ie'));
+                @endphp
+                @if($canDeleteLeave)
+                <a href="{{ route('portal.leave.manage') }}"
+                   class="inline-flex items-center gap-2 px-4 py-2.5 bg-white/10 hover:bg-white/15 text-rose-200 hover:text-white text-xs font-semibold rounded-xl border border-rose-500/30 transition-all">
+                    <i class="fas fa-user-shield"></i> Kelola Semua Cuti (IE)
+                </a>
+                @endif
                 <a href="{{ route('portal.leave.create') }}"
                    class="inline-flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-400 hover:to-pink-500 text-white text-xs font-semibold rounded-xl shadow-lg shadow-rose-900/30 transition-all">
                     <i class="fas fa-plus"></i> Ajukan Cuti Baru
                 </a>
             </div>
         </div>
+
+        @if(session('success'))
+            <div class="bg-emerald-500/20 border border-emerald-500/40 rounded-xl px-4 py-3 text-emerald-300 text-sm flex items-center gap-2 shadow-lg">
+                <i class="fas fa-check-circle text-emerald-400"></i>
+                <span>{{ session('success') }}</span>
+            </div>
+        @endif
+        @if(session('error'))
+            <div class="bg-rose-500/20 border border-rose-500/40 rounded-xl px-4 py-3 text-rose-300 text-sm flex items-center gap-2 shadow-lg">
+                <i class="fas fa-exclamation-triangle text-rose-400"></i>
+                <span>{{ session('error') }}</span>
+            </div>
+        @endif
+        @if(session('info'))
+            <div class="bg-sky-500/20 border border-sky-500/40 rounded-xl px-4 py-3 text-sky-200 text-sm flex items-center gap-2 shadow-lg">
+                <i class="fas fa-info-circle text-sky-400"></i>
+                <span>{{ session('info') }}</span>
+            </div>
+        @endif
 
         {{-- Sorting & Filter Controls --}}
         <div class="glass-effect rounded-2xl p-4 border border-white/10 flex flex-wrap items-center justify-between gap-4">
@@ -93,6 +121,9 @@
                             </th>
                             <th class="px-5 py-3.5 text-center">Durasi</th>
                             <th class="px-5 py-3.5 text-center">Status Dinas</th>
+                            @if($canDeleteLeave)
+                            <th class="px-5 py-3.5 text-center">Aksi IE</th>
+                            @endif
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-white/5 text-slate-200">
@@ -155,10 +186,23 @@
                                     </span>
                                 @endif
                             </td>
+                            @if($canDeleteLeave)
+                            <td class="px-5 py-3.5 text-center">
+                                <form method="POST" action="{{ route('portal.leave.delete', $leave) }}" data-no-ajax="true" class="inline"
+                                      onsubmit="return confirm('Apakah Anda yakin ingin menghapus data cuti milik {{ addslashes($leave->user?->name ?? $leave->applicant_name) }}?')">
+                                    @csrf
+                                    <button type="submit"
+                                            class="px-2.5 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-600 text-red-300 hover:text-white border border-red-500/30 text-xs font-semibold transition-all"
+                                            title="Hapus Data Cuti">
+                                        <i class="fas fa-trash-alt mr-1"></i> Hapus
+                                    </button>
+                                </form>
+                            </td>
+                            @endif
                         </tr>
                         @empty
                         <tr>
-                            <td colspan="6" class="px-5 py-12 text-center text-slate-400">
+                            <td colspan="{{ $canDeleteLeave ? 7 : 6 }}" class="px-5 py-12 text-center text-slate-400">
                                 <i class="fas fa-calendar-times text-3xl mb-2 text-slate-500 block"></i>
                                 Tidak ada anggota medis yang sedang atau akan cuti pada periode saat ini.
                             </td>

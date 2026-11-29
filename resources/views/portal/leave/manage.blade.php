@@ -195,7 +195,7 @@
 
                                     @if($canDeleteLeave)
                                         <button type="button"
-                                                data-delete-url="{{ route('portal.leave.destroy', $req) }}"
+                                                data-delete-url="{{ route('portal.leave.delete', $req) }}"
                                                 data-applicant-name="{{ $req->applicant_name ?? $req->user?->name ?? 'Staf' }}"
                                                 onclick="deleteLeaveItem(this)"
                                                 class="px-2.5 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-600 text-red-300 hover:text-white border border-red-500/30 text-xs font-semibold transition-all"
@@ -230,7 +230,6 @@
         @if($canDeleteLeave)
         <form id="leaveDeleteForm" method="POST" action="" data-no-ajax="true" class="hidden">
             @csrf
-            @method('DELETE')
         </form>
         @endif
 

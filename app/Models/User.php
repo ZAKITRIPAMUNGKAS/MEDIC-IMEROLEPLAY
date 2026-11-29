@@ -237,13 +237,15 @@ class User extends Authenticatable
      */
     public function isInDivision(string ...$divisions): bool
     {
-        $divs = array_map('strtolower', $divisions);
+        $divs = array_map(fn ($d) => strtolower(trim($d)), $divisions);
         if ($this->subRole) {
-            if (in_array(strtolower($this->subRole->name), $divs) || in_array(strtolower($this->subRole->short_name ?? ''), $divs)) {
+            $subName = strtolower(trim((string) $this->subRole->name));
+            $subShort = strtolower(trim((string) ($this->subRole->short_name ?? '')));
+            if (in_array($subName, $divs, true) || ($subShort !== '' && in_array($subShort, $divs, true))) {
                 return true;
             }
         }
-        if ($this->role && in_array(strtolower($this->role->name), $divs)) {
+        if ($this->role && in_array(strtolower(trim((string) $this->role->name)), $divs, true)) {
             return true;
         }
         return false;
