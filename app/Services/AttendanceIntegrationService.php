@@ -215,7 +215,7 @@ class AttendanceIntegrationService
 
             // 5. Coba cari jika playerName cocok dengan username email akun web (misal Steam Name = username email pendaftaran)
             $alphanumericName = preg_replace('/[^a-zA-Z0-9]/', '', strtolower($cleanPlayerName));
-            if (strlen($alphanumericName) >= 4) {
+            if (!$isSqlite && strlen($alphanumericName) >= 4) {
                 $user = User::whereRaw("LOWER(REPLACE(SUBSTRING_INDEX(email, '@', 1), '.', '')) LIKE ?", ['%' . $alphanumericName . '%'])
                     ->orWhereRaw("? LIKE CONCAT('%', LOWER(REPLACE(SUBSTRING_INDEX(email, '@', 1), '.', '')), '%')", [$alphanumericName])
                     ->first();
@@ -816,5 +816,241 @@ class AttendanceIntegrationService
         }
 
         return $synced;
+    }
+
+    /**
+     * Integrasi aman untuk data absensi historis / backfill (dari artisan absensi:pull).
+     *
+     * Berbeda dari integrateAttendanceData() (real-time):
+     * - TIDAK menutup atau mengganggu sesi aktif player hari ini
+     * - TIDAK menimpa kolom users.status (working/offline)
+     * - Idempoten (anti-duplikat berdasarkan toleransi +-60 detik di absensi & attendances)
+     * - Mendukung mode dry_run tanpa menulis ke database
+     * - Tetap menjalankan auto-split cross-day jika sesi melewati tengah malam
+     */
+    public function integrateHistoricalAttendance(
+        string $playerId,
+        string $playerName,
+        string $clockIn,
+        ?string $clockOut = null,
+        ?string $timeOnDuty = null,
+        array $options = []
+    ): array {
+        $dryRun = (bool) ($options['dry_run'] ?? false);
+        $ignoreLeave = (bool) ($options['ignore_leave'] ?? false);
+        $sourceLabel = (string) ($options['source_label'] ?? 'fivem_pull');
+
+        try {
+            $cin = Carbon::parse($clockIn);
+            $cout = $clockOut ? Carbon::parse($clockOut) : null;
+
+            if ($cout && $cout->lt($cin)) {
+                if ($cin->diffInSeconds($cout) <= 15) {
+                    $cout = $cin->copy();
+                } else {
+                    return [
+                        'status' => 'error',
+                        'message' => 'clock_out lebih awal daripada clock_in',
+                    ];
+                }
+            }
+
+            // Hitung time_on_duty bila kosong & ada clock_out
+            if (!$timeOnDuty && $cout) {
+                $secs = max(0, $cin->diffInSeconds($cout));
+                $timeOnDuty = sprintf('%02d:%02d:%02d', intdiv($secs, 3600), intdiv($secs % 3600, 60), $secs % 60);
+            }
+
+            $user = $this->findUserByPlayerId($playerId, $playerName);
+
+            // Cek duplikat di tabel absensi (toleransi +-60 detik)
+            $existingAbsensi = Absensi::byPlayer($playerId)
+                ->whereBetween('clock_in', [$cin->copy()->subSeconds(60), $cin->copy()->addSeconds(60)])
+                ->first();
+
+            if (!$user) {
+                if ($existingAbsensi) {
+                    if (!$existingAbsensi->clock_out && $cout) {
+                        if (!$dryRun) {
+                            $existingAbsensi->update([
+                                'clock_out'    => $cout,
+                                'time_on_duty' => $timeOnDuty,
+                                'notes'        => trim(($existingAbsensi->notes ?? '') . ' [Updated via absensi:pull]'),
+                            ]);
+                        }
+                        return [
+                            'status'  => 'updated',
+                            'mapped'  => false,
+                            'message' => 'Unmapped absensi diperbarui clock_out',
+                        ];
+                    }
+
+                    return [
+                        'status'  => 'skipped',
+                        'reason'  => 'duplicate',
+                        'mapped'  => false,
+                        'message' => 'Sudah tercatat (unmapped duplicate)',
+                    ];
+                }
+
+                if (!$dryRun) {
+                    Absensi::create([
+                        'player_id'    => $playerId,
+                        'player_name'  => $playerName,
+                        'clock_in'     => $cin,
+                        'clock_out'    => $cout,
+                        'time_on_duty' => $timeOnDuty,
+                        'source'       => 'unmapped',
+                        'notes'        => 'Menunggu verifikasi profil / Citizen ID (via ' . $sourceLabel . ')',
+                    ]);
+                }
+
+                return [
+                    'status'  => 'unmapped',
+                    'mapped'  => false,
+                    'message' => 'Tersimpan sebagai unmapped (profil web belum cocok)',
+                ];
+            }
+
+            // Cek cuti yang disetujui pada tanggal duty
+            $dutyDate = $cin->toDateString();
+            if (!$ignoreLeave && LeaveRequest::isOnLeave($user->id, $dutyDate)) {
+                return [
+                    'status'  => 'skipped',
+                    'reason'  => 'on_leave',
+                    'mapped'  => true,
+                    'user_id' => $user->id,
+                    'message' => $user->name . ' sedang cuti pada ' . $dutyDate,
+                ];
+            }
+
+            // Cek duplikat di tabel attendances (toleransi +-60 detik pada clock_in)
+            $existingAttendance = Attendance::forUser($user->id)
+                ->whereBetween('clock_in', [$cin->copy()->subSeconds(60), $cin->copy()->addSeconds(60)])
+                ->first();
+
+            if ($existingAttendance) {
+                $updatedSomething = false;
+
+                if (!$existingAttendance->clock_out && $cout) {
+                    if (!$dryRun) {
+                        $durationSeconds = max(0, $existingAttendance->clock_in->diffInSeconds($cout));
+                        $existingAttendance->update([
+                            'clock_out'        => $cout,
+                            'is_active'        => false,
+                            'session_duration' => $durationSeconds,
+                            'total_hours'      => max(1, (int) floor($durationSeconds / 60)),
+                            'notes'            => trim(($existingAttendance->notes ?? '') . ' [Closed via ' . $sourceLabel . ']'),
+                        ]);
+                        if ($existingAttendance->isCrossDay()) {
+                            $existingAttendance->splitCrossDaySession();
+                        }
+                    }
+                    $updatedSomething = true;
+                }
+
+                if (!$existingAbsensi && !$dryRun) {
+                    Absensi::create([
+                        'player_id'    => $playerId,
+                        'player_name'  => $playerName,
+                        'clock_in'     => $cin,
+                        'clock_out'    => $cout,
+                        'time_on_duty' => $timeOnDuty,
+                        'source'       => $sourceLabel,
+                        'notes'        => 'Backfill sync (' . $sourceLabel . ')',
+                    ]);
+                } elseif ($existingAbsensi && !$existingAbsensi->clock_out && $cout) {
+                    if (!$dryRun) {
+                        $existingAbsensi->update([
+                            'clock_out'    => $cout,
+                            'time_on_duty' => $timeOnDuty,
+                        ]);
+                    }
+                    $updatedSomething = true;
+                }
+
+                return [
+                    'status'  => $updatedSomething ? 'updated' : 'skipped',
+                    'reason'  => $updatedSomething ? 'closed_open_session' : 'duplicate',
+                    'mapped'  => true,
+                    'user_id' => $user->id,
+                    'message' => $updatedSomething ? 'Sesi lama diperbarui dengan clock_out' : 'Sudah ada di attendances',
+                ];
+            }
+
+            if ($dryRun) {
+                return [
+                    'status'  => 'imported',
+                    'mapped'  => true,
+                    'user_id' => $user->id,
+                    'message' => '[DRY-RUN] Akan diimpor untuk ' . $user->name,
+                ];
+            }
+
+            \DB::transaction(function () use ($user, $playerId, $playerName, $cin, $cout, $timeOnDuty, $sourceLabel, $existingAbsensi, $dutyDate) {
+                if (!$existingAbsensi) {
+                    Absensi::create([
+                        'player_id'    => $playerId,
+                        'player_name'  => $playerName,
+                        'clock_in'     => $cin,
+                        'clock_out'    => $cout,
+                        'time_on_duty' => $timeOnDuty,
+                        'source'       => $sourceLabel,
+                        'notes'        => 'Pulled via ' . $sourceLabel,
+                    ]);
+                } elseif (!$existingAbsensi->clock_out && $cout) {
+                    $existingAbsensi->update([
+                        'clock_out'    => $cout,
+                        'time_on_duty' => $timeOnDuty,
+                    ]);
+                }
+
+                $durationSeconds = $cout ? max(0, $cin->diffInSeconds($cout)) : null;
+                $sessionNumber = Attendance::getNextSessionNumber($user->id, $dutyDate);
+
+                $attendance = Attendance::create([
+                    'user_id'          => $user->id,
+                    'clock_in'         => $cin,
+                    'clock_out'        => $cout,
+                    'work_date'        => $dutyDate,
+                    'session_number'   => $sessionNumber,
+                    'session_type'     => 'work',
+                    'is_active'        => $cout === null,
+                    'session_duration' => $durationSeconds,
+                    'total_hours'      => $durationSeconds !== null ? max(1, (int) floor($durationSeconds / 60)) : null,
+                    'notes'            => 'Pulled automatically via ' . $sourceLabel,
+                    'source'           => 'fivem',
+                ]);
+
+                if ($attendance->clock_out && $attendance->isCrossDay()) {
+                    try {
+                        $attendance->splitCrossDaySession();
+                    } catch (\Throwable $e) {
+                        Log::error('[AttendancePull] Failed to split cross-day historical session', [
+                            'attendance_id' => $attendance->id,
+                            'error'         => $e->getMessage(),
+                        ]);
+                    }
+                }
+            });
+
+            return [
+                'status'  => 'imported',
+                'mapped'  => true,
+                'user_id' => $user->id,
+                'message' => 'Berhasil diimpor untuk ' . $user->name,
+            ];
+        } catch (\Throwable $e) {
+            Log::error('[AttendancePull] Historical integration failed', [
+                'player_id' => $playerId,
+                'clock_in'  => $clockIn,
+                'error'     => $e->getMessage(),
+            ]);
+
+            return [
+                'status'  => 'error',
+                'message' => $e->getMessage(),
+            ];
+        }
     }
 }

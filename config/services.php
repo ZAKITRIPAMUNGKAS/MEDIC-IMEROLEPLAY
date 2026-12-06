@@ -38,6 +38,16 @@ return [
     'fivem' => [
         'ip' => env('FIVEM_SERVER_IP'),
         'port' => env('FIVEM_SERVER_PORT', '30120'),
+        'duty_history_url' => env('FIVEM_DUTY_HISTORY_URL'),
+        'duty_history_key' => env('FIVEM_DUTY_HISTORY_KEY', env('API_KEY')),
+        'duty_history_auth' => env('FIVEM_DUTY_HISTORY_AUTH', 'api_key'),
+        'duty_history_job' => env('FIVEM_DUTY_HISTORY_JOB'),
+        'duty_history_timeout' => (int) env('FIVEM_DUTY_HISTORY_TIMEOUT', 30),
+    ],
+
+    'discord' => [
+        'bot_token' => env('DISCORD_BOT_TOKEN'),
+        'duty_channel_id' => env('DISCORD_DUTY_CHANNEL_ID'),
     ],
 
     'anatomy' => [
