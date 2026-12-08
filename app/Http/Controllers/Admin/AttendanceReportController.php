@@ -108,11 +108,13 @@ class AttendanceReportController extends Controller
         // Get all users for manual entry form
         $users = User::where('is_active', true)->orderBy('name')->get(['id', 'name']);
 
-        // Safe Discord pull configuration defaults (never expose bot_token to client)
+        // Safe pull configuration defaults (never expose secrets to client)
         $nowJkt = Carbon::now('Asia/Jakarta');
         $discordPullConfig = [
             'has_bot_token' => !empty(config('services.discord.bot_token')),
             'channel_id'    => (string) (config('services.discord.duty_channel_id') ?? ''),
+            'has_api_key'   => !empty(config('services.fivem.duty_history_key')),
+            'api_url'       => (string) (config('services.fivem.duty_history_url') ?: 'https://imeroleplay.com/api/medic/all'),
             'default_from'  => $nowJkt->copy()->subWeek()->startOfWeek()->format('Y-m-d'),
             'default_to'    => $nowJkt->copy()->subWeek()->endOfWeek()->format('Y-m-d'),
         ];
@@ -813,11 +815,14 @@ class AttendanceReportController extends Controller
     public function pullHistoricalAttendance(Request $request, AttendancePullService $pullService)
     {
         $validated = $request->validate([
-            'mode'         => 'required|string|in:discord_paste,discord_bot,file_upload',
+            'mode'         => 'required|string|in:ime_api,discord_paste,discord_bot,file_upload',
             'date_from'    => 'required|date',
             'date_to'      => 'required|date|after_or_equal:date_from',
             'dry_run'      => 'nullable|boolean',
             'ignore_leave' => 'nullable|boolean',
+            'api_url'      => 'nullable|url|max:500',
+            'api_key'      => 'nullable|string|max:300',
+            'api_channel'  => 'nullable|string|in:all,medic,roxwood',
             'raw_text'     => 'nullable|string|max:2097152',
             'channel_id'   => 'nullable|string|max:30',
             'bot_token'    => 'nullable|string|max:300',
@@ -827,6 +832,7 @@ class AttendanceReportController extends Controller
             'date_from.required'     => 'Tanggal mulai wajib diisi.',
             'date_to.required'       => 'Tanggal selesai wajib diisi.',
             'date_to.after_or_equal' => 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai.',
+            'api_url.url'            => 'URL API tidak valid. Harus diawali https:// atau http://.',
             'import_file.max'        => 'Ukuran file maksimal 5 MB.',
         ]);
 
@@ -853,7 +859,28 @@ class AttendanceReportController extends Controller
             'sample_limit' => 150,
         ];
 
-        if ($mode === 'discord_paste') {
+        if ($mode === 'ime_api') {
+            $options['source'] = 'api';
+            $apiChannel = $validated['api_channel'] ?? 'all';
+            $baseApiUrl = trim((string) ($validated['api_url'] ?? config('services.fivem.duty_history_url') ?: 'https://imeroleplay.com/api/medic/all'));
+
+            // Adjust endpoint suffix cleanly if user switches Medic Alta / Roxwood / Semua Hospital
+            if (preg_match('#^(https?://[^/]+/api/medic)(?:/(?:all|roxwood))?/?$#i', $baseApiUrl, $um)) {
+                $rootMedicUrl = $um[1];
+                $baseApiUrl = match ($apiChannel) {
+                    'medic'   => $rootMedicUrl,
+                    'roxwood' => $rootMedicUrl . '/roxwood',
+                    default   => $rootMedicUrl . '/all',
+                };
+            }
+
+            $options['url'] = $baseApiUrl;
+            $apiKey = trim((string) ($validated['api_key'] ?? ''));
+            if ($apiKey !== '') {
+                $options['api_key'] = $apiKey;
+            }
+            $options['auth'] = 'api_key';
+        } elseif ($mode === 'discord_paste') {
             $rawText = trim((string) ($validated['raw_text'] ?? ''));
             if ($rawText === '') {
                 return response()->json([

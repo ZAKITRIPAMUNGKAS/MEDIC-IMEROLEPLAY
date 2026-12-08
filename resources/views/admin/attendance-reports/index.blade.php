@@ -1054,29 +1054,76 @@
                 <!-- Source Mode Tabs -->
                 <div>
                     <label class="block text-sm font-semibold text-sky-200 mb-2.5">
-                        <i class="fas fa-database mr-1.5 text-indigo-400"></i>2. Pilih Cara Ambil Data dari Discord
+                        <i class="fas fa-database mr-1.5 text-indigo-400"></i>2. Pilih Sumber Penarikan Data
                     </label>
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        <button type="button" id="pullTabBtn-discord_paste" onclick="switchDiscordPullMode('discord_paste')"
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                        <button type="button" id="pullTabBtn-ime_api" onclick="switchDiscordPullMode('ime_api')"
                             class="pull-mode-btn px-3.5 py-3 rounded-xl border-2 border-indigo-400 bg-indigo-500/30 text-left transition">
+                            <div class="font-bold text-sm text-white"><i class="fas fa-bolt mr-1.5 text-amber-300"></i>API IME (Otomatis)</div>
+                            <div class="text-xs text-indigo-200 mt-0.5">Langsung Alta &amp; Roxwood</div>
+                        </button>
+                        <button type="button" id="pullTabBtn-discord_paste" onclick="switchDiscordPullMode('discord_paste')"
+                            class="pull-mode-btn px-3.5 py-3 rounded-xl border-2 border-white/15 bg-white/5 hover:bg-white/10 text-left transition">
                             <div class="font-bold text-sm text-white"><i class="fas fa-paste mr-1.5 text-indigo-300"></i>Copy-Paste Discord</div>
-                            <div class="text-xs text-indigo-200 mt-0.5">Tanpa Bot (Paling Cepat)</div>
+                            <div class="text-xs text-gray-300 mt-0.5">Tempel chat log manual</div>
                         </button>
                         <button type="button" id="pullTabBtn-discord_bot" onclick="switchDiscordPullMode('discord_bot')"
                             class="pull-mode-btn px-3.5 py-3 rounded-xl border-2 border-white/15 bg-white/5 hover:bg-white/10 text-left transition">
-                            <div class="font-bold text-sm text-white"><i class="fab fa-discord mr-1.5 text-sky-300"></i>Tarik Otomatis (Bot)</div>
-                            <div class="text-xs text-gray-300 mt-0.5">Ribuan chat via Channel ID</div>
+                            <div class="font-bold text-sm text-white"><i class="fab fa-discord mr-1.5 text-sky-300"></i>Bot Discord</div>
+                            <div class="text-xs text-gray-300 mt-0.5">Pakai Channel ID &amp; Token</div>
                         </button>
                         <button type="button" id="pullTabBtn-file_upload" onclick="switchDiscordPullMode('file_upload')"
                             class="pull-mode-btn px-3.5 py-3 rounded-xl border-2 border-white/15 bg-white/5 hover:bg-white/10 text-left transition">
-                            <div class="font-bold text-sm text-white"><i class="fas fa-file-upload mr-1.5 text-emerald-300"></i>Upload File Export</div>
-                            <div class="text-xs text-gray-300 mt-0.5">File .JSON, .CSV, atau .TXT</div>
+                            <div class="font-bold text-sm text-white"><i class="fas fa-file-upload mr-1.5 text-emerald-300"></i>Upload File</div>
+                            <div class="text-xs text-gray-300 mt-0.5">File .JSON, .CSV, .TXT</div>
                         </button>
                     </div>
                 </div>
 
+                <!-- Mode Panel 0: API IME (Otomatis Alta + Roxwood) -->
+                <div id="pullPanel-ime_api" class="pull-mode-panel space-y-3">
+                    <div class="bg-amber-500/15 border border-amber-400/35 rounded-lg p-3 text-xs text-amber-100 leading-relaxed">
+                        <strong>Tarik otomatis dari API Log Medic IME (`imeroleplay.com/api/medic`):</strong>
+                        Sistem otomatis membaca riwayat log duty <strong>Medic Alta</strong> dan/atau <strong>Roxwood</strong> secara bertahap (cursor pagination) sampai rentang tanggal yang kamu pilih, tanpa perlu invite bot Discord dan 100% anti-duplikat.
+                        @if(!empty($discordPullConfig['has_api_key']))
+                            <span class="inline-block mt-1 px-2 py-0.5 rounded bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 font-semibold">
+                                <i class="fas fa-check-circle mr-1"></i>API Key sudah tersimpan di Server (.env) — boleh dikosongkan
+                            </span>
+                        @endif
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-xs text-gray-300 mb-1">Channel Hospital</label>
+                            <select id="pull_api_channel" onchange="syncImeApiUrlPreview()"
+                                class="w-full bg-slate-950/90 text-white border border-sky-400/40 rounded-lg px-3 py-2.5 text-sm focus:ring-2 focus:ring-indigo-400">
+                                <option value="all" class="bg-slate-900">Semua (Medic Alta + Roxwood)</option>
+                                <option value="medic" class="bg-slate-900">Medic Alta saja</option>
+                                <option value="roxwood" class="bg-slate-900">Roxwood saja</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-300 mb-1">Endpoint URL API</label>
+                            <input type="text" id="pull_api_url" autocomplete="off" data-lpignore="true"
+                                value="{{ $discordPullConfig['api_url'] ?? 'https://imeroleplay.com/api/medic/all' }}"
+                                placeholder="https://imeroleplay.com/api/medic/all"
+                                class="w-full bg-slate-950/80 text-white border border-sky-400/40 rounded-lg px-3 py-2.5 text-xs sm:text-sm font-mono focus:ring-2 focus:ring-indigo-400">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-300 mb-1">
+                                API Key
+                                @if(!empty($discordPullConfig['has_api_key']))
+                                    <span class="text-emerald-300">(Opsional)</span>
+                                @endif
+                            </label>
+                            <input type="password" id="pull_api_key" autocomplete="new-password" data-lpignore="true"
+                                placeholder="{{ !empty($discordPullConfig['has_api_key']) ? '•••••••• (Pakai key server)' : 'Masukkan X-API-Key dari admin IME' }}"
+                                class="w-full bg-slate-950/80 text-white border border-sky-400/40 rounded-lg px-3 py-2.5 text-sm font-mono focus:ring-2 focus:ring-indigo-400">
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Mode Panel 1: Copy-Paste Discord -->
-                <div id="pullPanel-discord_paste" class="pull-mode-panel space-y-2">
+                <div id="pullPanel-discord_paste" class="pull-mode-panel hidden space-y-2">
                     <div class="bg-indigo-500/15 border border-indigo-400/30 rounded-lg p-3 text-xs text-indigo-100 leading-relaxed">
                         <strong>Cara pakai (30 detik, tanpa perlu buat Bot Discord):</strong>
                         Buka channel <em>Log Duty EMS</em> di Discord → blok/sorot pesan minggu kemarin → tekan <strong>Ctrl+C</strong> → tempel (<strong>Ctrl+V</strong>) di kotak bawah ini. Sistem otomatis membaca embed Clock-In/Out, Citizen ID, Nama Medis, dan memasangkan jam masuk & keluarnya.
@@ -1100,7 +1147,7 @@
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                             <label class="block text-xs text-gray-300 mb-1">Discord Channel ID (Channel Log Duty)</label>
-                            <input type="text" id="pull_channel_id" value="{{ $discordPullConfig['channel_id'] ?? '' }}"
+                            <input type="text" id="pull_channel_id" autocomplete="off" data-lpignore="true" value="{{ $discordPullConfig['channel_id'] ?? '' }}"
                                 placeholder="Contoh: 123456789012345678"
                                 class="w-full bg-slate-950/80 text-white border border-sky-400/40 rounded-lg px-3.5 py-2.5 text-sm font-mono focus:ring-2 focus:ring-indigo-400">
                             <p class="text-[11px] text-gray-400 mt-1">Klik kanan channel log duty di Discord → <em>Copy Channel ID</em></p>
@@ -1112,7 +1159,7 @@
                                     <span class="text-emerald-300">(Opsional — sudah ada di .env)</span>
                                 @endif
                             </label>
-                            <input type="password" id="pull_bot_token" autocomplete="off"
+                            <input type="password" id="pull_bot_token" autocomplete="new-password" data-lpignore="true"
                                 placeholder="{{ !empty($discordPullConfig['has_bot_token']) ? '•••••••••••••••• (Pakai token server)' : 'Paste Bot Token dari Discord Developer Portal' }}"
                                 class="w-full bg-slate-950/80 text-white border border-sky-400/40 rounded-lg px-3.5 py-2.5 text-sm font-mono focus:ring-2 focus:ring-indigo-400">
                         </div>
@@ -1886,7 +1933,17 @@
     }
 
     // ===== Discord / Historical Attendance Recovery Modal JS =====
-    let currentDiscordPullMode = 'discord_paste';
+    let currentDiscordPullMode = 'ime_api';
+
+    function syncImeApiUrlPreview() {
+        const ch = document.getElementById('pull_api_channel')?.value || 'all';
+        const urlEl = document.getElementById('pull_api_url');
+        if (!urlEl) return;
+        const m = urlEl.value.trim().match(/^(https?:\/\/[^/]+\/api\/medic)(?:\/(?:all|roxwood))?\/?$/i);
+        if (m) {
+            urlEl.value = ch === 'medic' ? m[1] : (ch === 'roxwood' ? m[1] + '/roxwood' : m[1] + '/all');
+        }
+    }
 
     function openDiscordPullModal() {
         const modal = document.getElementById('discordPullModal');
@@ -1980,7 +2037,11 @@
         fd.append('dry_run', dryRun ? '1' : '0');
         fd.append('ignore_leave', ignoreLeave);
 
-        if (currentDiscordPullMode === 'discord_paste') {
+        if (currentDiscordPullMode === 'ime_api') {
+            fd.append('api_channel', document.getElementById('pull_api_channel').value);
+            fd.append('api_url', document.getElementById('pull_api_url').value.trim());
+            fd.append('api_key', document.getElementById('pull_api_key').value.trim());
+        } else if (currentDiscordPullMode === 'discord_paste') {
             fd.append('raw_text', document.getElementById('pull_raw_text').value);
         } else if (currentDiscordPullMode === 'discord_bot') {
             fd.append('channel_id', document.getElementById('pull_channel_id').value.trim());

@@ -566,4 +566,130 @@ TEXT;
             ->assertJsonPath('stats.parsed_sessions', 1)
             ->assertJsonPath('stats.skipped_dup', 1);
     }
+
+    public function test_web_admin_ime_api_paginates_alta_and_roxwood_with_next_before_cursor(): void
+    {
+        $admin = $this->createAdminUser(true);
+
+        $wills = User::factory()->create([
+            'citizen_id' => 'WIL901',
+            'staff_id'   => 'WIL901',
+            'name'       => 'Wills Atmadja',
+        ]);
+        $dajon = User::factory()->create([
+            'citizen_id' => 'DAJ902',
+            'staff_id'   => 'DAJ902',
+            'name'       => 'Dajon da Costa',
+        ]);
+        $gara = User::factory()->create([
+            'citizen_id' => 'GAR903',
+            'staff_id'   => 'GAR903',
+            'name'       => 'Gara Sea',
+        ]);
+
+        Http::fake([
+            // Alta page 2 (cursor before=15790001) — reaches older than 2026-11-30 so stops cleanly
+            'https://imeroleplay.com/api/medic?*before=15790001*' => Http::response([
+                'ok'         => true,
+                'channel'    => 'medic',
+                'count'      => 2,
+                'pagination' => ['limit' => 100, 'next_before' => '15780000'],
+                'data'       => [
+                    [
+                        'message_id'       => '15789999',
+                        'channel'          => 'medic',
+                        'timestamp_wib'    => '2026-12-01 17:46:07',
+                        'name'             => 'gara sea', // lowercase check
+                        'clock_in'         => '2026-12-01 14:17:44',
+                        'clock_out'        => '2026-12-01 17:46:06',
+                        'duration'         => '03:28:22',
+                        'duration_seconds' => 12502,
+                    ],
+                    [
+                        // Older than range (2026-11-28) -> triggers cursor stop and filtered out
+                        'message_id'       => '15780000',
+                        'channel'          => 'medic',
+                        'timestamp_wib'    => '2026-11-28 10:00:00',
+                        'name'             => 'Wills Atmadja',
+                        'clock_in'         => '2026-11-28 08:00:00',
+                        'clock_out'        => '2026-11-28 10:00:00',
+                        'duration'         => '02:00:00',
+                        'duration_seconds' => 7200,
+                    ],
+                ],
+            ], 200),
+            // Alta page 1
+            'https://imeroleplay.com/api/medic?*' => Http::response([
+                'ok'         => true,
+                'channel'    => 'medic',
+                'count'      => 2,
+                'pagination' => ['limit' => 100, 'next_before' => '15790001'],
+                'data'       => [
+                    [
+                        'message_id'       => '15790002',
+                        'channel'          => 'medic',
+                        'timestamp_wib'    => '2026-12-05 17:46:38',
+                        'name'             => 'Wills Atmadja',
+                        'clock_in'         => '2026-12-05 15:31:16',
+                        'clock_out'        => '2026-12-05 17:46:38',
+                        'duration'         => '02:15:22',
+                        'duration_seconds' => 8122,
+                    ],
+                    [
+                        // Duplicate clock-in-only entry for Wills Atmadja (must be ignored!)
+                        'message_id'       => '15790001',
+                        'channel'          => 'medic',
+                        'timestamp_wib'    => '2026-12-05 15:31:16',
+                        'name'             => 'Wills Atmadja',
+                        'clock_in'         => '2026-12-05 15:31:16',
+                        'clock_out'        => null,
+                        'duration'         => null,
+                        'duration_seconds' => null,
+                    ],
+                ],
+            ], 200),
+            // Roxwood page 1 (independent cursor!)
+            'https://imeroleplay.com/api/medic/roxwood?*' => Http::response([
+                'ok'         => true,
+                'channel'    => 'roxwood',
+                'count'      => 1,
+                'pagination' => ['limit' => 100, 'next_before' => null],
+                'data'       => [
+                    [
+                        'message_id'       => '15791000',
+                        'channel'          => 'roxwood',
+                        'timestamp_wib'    => '2026-12-04 17:51:04',
+                        'name'             => 'Dajon da Costa',
+                        'clock_in'         => '2026-12-04 16:28:59',
+                        'clock_out'        => '2026-12-04 17:51:04',
+                        'duration'         => '01:22:05',
+                        'duration_seconds' => 4925,
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $res = $this->actingAs($admin)->postJson(route('admin.attendance-reports.pull'), [
+            'mode'        => 'ime_api',
+            'api_channel' => 'all',
+            'api_url'     => 'https://imeroleplay.com/api/medic/all',
+            'api_key'     => 'test-ime-api-key',
+            'date_from'   => '2026-11-30',
+            'date_to'     => '2026-12-06',
+            'dry_run'     => false,
+        ]);
+
+        $res->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('stats.parsed_sessions', 3)
+            ->assertJsonPath('stats.imported', 3);
+
+        // Verify Alta (Wills & Gara) + Roxwood (Dajon) all imported accurately
+        $this->assertEquals(8122, Attendance::where('user_id', $wills->id)->first()?->session_duration);
+        $this->assertEquals(12502, Attendance::where('user_id', $gara->id)->first()?->session_duration);
+        $this->assertEquals(4925, Attendance::where('user_id', $dajon->id)->first()?->session_duration);
+
+        // Ensure API key never leaks in response
+        $this->assertStringNotContainsString('test-ime-api-key', $res->getContent());
+    }
 }

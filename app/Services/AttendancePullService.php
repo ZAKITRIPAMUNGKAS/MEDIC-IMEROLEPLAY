@@ -152,14 +152,14 @@ class AttendancePullService
     }
 
     /**
-     * Fetch attendance history from FiveM HTTP GET endpoint (supports pagination).
+     * Fetch attendance history from FiveM / IME HTTP GET endpoint (supports page & cursor `next_before` pagination).
      */
     protected function fetchFromApi(Carbon $from, Carbon $to, array $options): array
     {
         $url = trim((string) ($options['url'] ?? config('services.fivem.duty_history_url')));
         if ($url === '') {
             throw new RuntimeException(
-                'URL endpoint GET FiveM belum diisi. Set FIVEM_DUTY_HISTORY_URL di .env atau gunakan --url=https://...'
+                'URL endpoint GET API belum diisi. Masukkan URL API di form atau set FIVEM_DUTY_HISTORY_URL di .env.'
             );
         }
 
@@ -173,20 +173,50 @@ class AttendancePullService
         $authMode = strtolower(trim((string) ($options['auth'] ?? config('services.fivem.duty_history_auth', 'api_key'))));
         $job = $options['job'] ?? config('services.fivem.duty_history_job');
         $timeout = max(5, (int) config('services.fivem.duty_history_timeout', 30));
+
+        // When targeting IME combined endpoint (/api/medic/all), paginate Medic (Alta) and Roxwood
+        // independently so differing message volumes between channels never skip messages on `before` cursor.
+        if (preg_match('#/api/medic/all/?$#i', $parsedUrl['path'] ?? '')) {
+            $baseNoAll = preg_replace('#/all/?$#i', '', $url);
+            $altaItems = $this->fetchSingleApiEndpoint($baseNoAll, $from, $to, $apiKey, $authMode, $job, $timeout, true);
+            $roxItems = $this->fetchSingleApiEndpoint($baseNoAll . '/roxwood', $from, $to, $apiKey, $authMode, $job, $timeout, true);
+            return array_merge($altaItems, $roxItems);
+        }
+
+        $isCursorMedicApi = (bool) preg_match('#/api/medic(?:/(?:roxwood|all))?/?$#i', $parsedUrl['path'] ?? '');
+
+        return $this->fetchSingleApiEndpoint($url, $from, $to, $apiKey, $authMode, $job, $timeout, $isCursorMedicApi);
+    }
+
+    /**
+     * Fetch paginated records from a single GET API endpoint (supports both cursor `before` and numbered `page`).
+     */
+    protected function fetchSingleApiEndpoint(
+        string $url,
+        Carbon $from,
+        Carbon $to,
+        string $apiKey,
+        string $authMode,
+        mixed $job,
+        int $timeout,
+        bool $isCursorMedicApi
+    ): array {
         $days = max(1, (int) $from->copy()->startOfDay()->diffInDays($to->copy()->startOfDay()) + 1);
 
-        $baseQuery = [
-            'from'       => $from->toDateString(),
-            'to'         => $to->toDateString(),
-            'date_from'  => $from->toDateString(),
-            'date_to'    => $to->toDateString(),
-            'start_date' => $from->toDateString(),
-            'end_date'   => $to->toDateString(),
-            'days'       => $days,
-            'limit'      => 500,
-        ];
+        $baseQuery = $isCursorMedicApi
+            ? ['limit' => 100, 'format' => 'parsed']
+            : [
+                'from'       => $from->toDateString(),
+                'to'         => $to->toDateString(),
+                'date_from'  => $from->toDateString(),
+                'date_to'    => $to->toDateString(),
+                'start_date' => $from->toDateString(),
+                'end_date'   => $to->toDateString(),
+                'days'       => $days,
+                'limit'      => 500,
+            ];
 
-        if (!empty($job)) {
+        if (!$isCursorMedicApi && !empty($job)) {
             $baseQuery['job'] = (string) $job;
         }
         if ($apiKey !== '' && $authMode === 'query') {
@@ -205,6 +235,9 @@ class AttendancePullService
         $allItems = [];
         $page = 1;
         $nextUrl = null;
+        $beforeCursor = null;
+        $seenCursors = [];
+        $cutoff = $from->copy()->subHours(12);
 
         while ($page <= self::MAX_PAGES) {
             $req = Http::timeout($timeout)->withHeaders($headers);
@@ -213,30 +246,61 @@ class AttendancePullService
                 $response = $req->get($nextUrl);
             } else {
                 $query = $baseQuery;
-                if ($page > 1) {
+                if ($beforeCursor !== null) {
+                    $query['before'] = $beforeCursor;
+                } elseif ($page > 1) {
                     $query['page'] = $page;
                 }
                 $response = $req->get($url, $query);
             }
 
             if (!$response->successful()) {
+                $status = $response->status();
+                if ($status === 401 || $status === 403) {
+                    throw new RuntimeException("API Key tidak valid atau ditolak server (HTTP {$status}). Pastikan API Key sudah benar.");
+                }
                 $bodyPreview = mb_substr(trim((string) $response->body()), 0, 250);
-                throw new RuntimeException("Gagal menarik data dari API FiveM (HTTP {$response->status()}): {$bodyPreview}");
+                throw new RuntimeException("Gagal menarik data dari API (HTTP {$status}): {$bodyPreview}");
             }
 
             $payload = $response->json();
             if (!is_array($payload)) {
-                throw new RuntimeException('Response API FiveM bukan JSON array/object yang valid.');
+                throw new RuntimeException('Response API bukan JSON array/object yang valid.');
             }
 
             $items = $this->extractItemsArray($payload);
+            $oldestOnPage = null;
+
             foreach ($items as $item) {
-                if (is_array($item)) {
-                    $allItems[] = $item;
+                if (!is_array($item)) {
+                    continue;
+                }
+                $allItems[] = $item;
+
+                $rawTs = $item['timestamp_wib'] ?? $item['clock_in'] ?? $item['timestamp_utc'] ?? $item['timestamp'] ?? null;
+                $ts = $this->parseTimestamp($rawTs, $from, $to);
+                if ($ts && ($oldestOnPage === null || $ts->lt($oldestOnPage))) {
+                    $oldestOnPage = $ts;
                 }
             }
 
-            // Detect pagination
+            // 1. Cursor pagination via `pagination.next_before` (IME / Discord log proxy API)
+            $nextBefore = isset($payload['pagination']['next_before']) ? trim((string) $payload['pagination']['next_before']) : '';
+            if ($nextBefore !== '') {
+                // Stop once we have walked earlier than the requested start date or no items returned
+                if (empty($items) || ($oldestOnPage !== null && $oldestOnPage->lt($cutoff))) {
+                    break;
+                }
+                if (isset($seenCursors[$nextBefore])) {
+                    break;
+                }
+                $seenCursors[$nextBefore] = true;
+                $beforeCursor = $nextBefore;
+                $page++;
+                continue;
+            }
+
+            // 2. Classic numbered / URL pagination
             $nextUrl = null;
             if (!empty($payload['next_page_url']) && is_string($payload['next_page_url'])) {
                 $nextUrl = $payload['next_page_url'];
