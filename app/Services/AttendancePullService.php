@@ -12,6 +12,14 @@ class AttendancePullService
     public const MAX_PAGES = 50;
     public const TIMEZONE = 'Asia/Jakarta';
 
+    /** @var array{has_more: bool, next_before: ?string, oldest_timestamp: ?string, pages_fetched: int} */
+    protected array $lastCursorMeta = [
+        'has_more'         => false,
+        'next_before'      => null,
+        'oldest_timestamp' => null,
+        'pages_fetched'    => 0,
+    ];
+
     public function __construct(
         protected AttendanceIntegrationService $integrationService
     ) {}
@@ -45,6 +53,12 @@ class AttendancePullService
         }
 
         $sampleLimit = max(15, min(200, (int) ($options['sample_limit'] ?? 15)));
+        $this->lastCursorMeta = [
+            'has_more'         => false,
+            'next_before'      => null,
+            'oldest_timestamp' => null,
+            'pages_fetched'    => 0,
+        ];
 
         $rawRecords = match ($source) {
             'api'                   => $this->fetchFromApi($from, $to, $options),
@@ -71,6 +85,7 @@ class AttendancePullService
             'errors'          => 0,
             'samples'         => [],
             'error_details'   => [],
+            'cursor'          => $this->lastCursorMeta,
         ];
 
         $sourceLabel = match ($source) {
@@ -173,19 +188,24 @@ class AttendancePullService
         $authMode = strtolower(trim((string) ($options['auth'] ?? config('services.fivem.duty_history_auth', 'api_key'))));
         $job = $options['job'] ?? config('services.fivem.duty_history_job');
         $timeout = max(5, (int) config('services.fivem.duty_history_timeout', 30));
+        $maxPages = max(1, min(self::MAX_PAGES, (int) ($options['max_pages'] ?? self::MAX_PAGES)));
+        $startCursor = isset($options['before_cursor']) && trim((string) $options['before_cursor']) !== ''
+            ? trim((string) $options['before_cursor'])
+            : null;
+        $chunked = (bool) ($options['chunked'] ?? false);
 
-        // When targeting IME combined endpoint (/api/medic/all), paginate Medic (Alta) and Roxwood
+        // When targeting IME combined endpoint (/api/medic/all) in non-chunked mode, paginate Medic (Alta) and Roxwood
         // independently so differing message volumes between channels never skip messages on `before` cursor.
-        if (preg_match('#/api/medic/all/?$#i', $parsedUrl['path'] ?? '')) {
+        if (!$chunked && preg_match('#/api/medic/all/?$#i', $parsedUrl['path'] ?? '')) {
             $baseNoAll = preg_replace('#/all/?$#i', '', $url);
-            $altaItems = $this->fetchSingleApiEndpoint($baseNoAll, $from, $to, $apiKey, $authMode, $job, $timeout, true);
-            $roxItems = $this->fetchSingleApiEndpoint($baseNoAll . '/roxwood', $from, $to, $apiKey, $authMode, $job, $timeout, true);
+            $altaItems = $this->fetchSingleApiEndpoint($baseNoAll, $from, $to, $apiKey, $authMode, $job, $timeout, true, $maxPages, null);
+            $roxItems = $this->fetchSingleApiEndpoint($baseNoAll . '/roxwood', $from, $to, $apiKey, $authMode, $job, $timeout, true, $maxPages, null);
             return array_merge($altaItems, $roxItems);
         }
 
         $isCursorMedicApi = (bool) preg_match('#/api/medic(?:/(?:roxwood|all))?/?$#i', $parsedUrl['path'] ?? '');
 
-        return $this->fetchSingleApiEndpoint($url, $from, $to, $apiKey, $authMode, $job, $timeout, $isCursorMedicApi);
+        return $this->fetchSingleApiEndpoint($url, $from, $to, $apiKey, $authMode, $job, $timeout, $isCursorMedicApi, $maxPages, $startCursor);
     }
 
     /**
@@ -199,7 +219,9 @@ class AttendancePullService
         string $authMode,
         mixed $job,
         int $timeout,
-        bool $isCursorMedicApi
+        bool $isCursorMedicApi,
+        int $maxPages = self::MAX_PAGES,
+        ?string $startBeforeCursor = null
     ): array {
         $days = max(1, (int) $from->copy()->startOfDay()->diffInDays($to->copy()->startOfDay()) + 1);
 
@@ -235,11 +257,15 @@ class AttendancePullService
         $allItems = [];
         $page = 1;
         $nextUrl = null;
-        $beforeCursor = null;
-        $seenCursors = [];
+        $beforeCursor = $startBeforeCursor;
+        $seenCursors = $startBeforeCursor !== null ? [$startBeforeCursor => true] : [];
         $cutoff = $from->copy()->subHours(12);
+        $hasMore = false;
+        $finalNextBefore = null;
+        $oldestOverall = null;
+        $pagesFetched = 0;
 
-        while ($page <= self::MAX_PAGES) {
+        while ($page <= $maxPages) {
             // Polite pacing between consecutive cursor pages to respect Discord's upstream rate-limit bucket
             if ($isCursorMedicApi && $page > 1 && !app()->runningUnitTests()) {
                 usleep(250000);
@@ -287,6 +313,7 @@ class AttendancePullService
             }
 
             $items = $this->extractItemsArray($payload);
+            $pagesFetched++;
             $oldestOnPage = null;
 
             foreach ($items as $item) {
@@ -300,6 +327,9 @@ class AttendancePullService
                 if ($ts && ($oldestOnPage === null || $ts->lt($oldestOnPage))) {
                     $oldestOnPage = $ts;
                 }
+                if ($ts && ($oldestOverall === null || $ts->lt($oldestOverall))) {
+                    $oldestOverall = $ts;
+                }
             }
 
             // 1. Cursor pagination via `pagination.next_before` (IME / Discord log proxy API)
@@ -307,13 +337,22 @@ class AttendancePullService
             if ($nextBefore !== '') {
                 // Stop once we have walked earlier than the requested start date or no items returned
                 if (empty($items) || ($oldestOnPage !== null && $oldestOnPage->lt($cutoff))) {
+                    $hasMore = false;
+                    $finalNextBefore = null;
                     break;
                 }
                 if (isset($seenCursors[$nextBefore])) {
+                    $hasMore = false;
+                    $finalNextBefore = null;
                     break;
                 }
                 $seenCursors[$nextBefore] = true;
                 $beforeCursor = $nextBefore;
+                $finalNextBefore = $nextBefore;
+                if ($page >= $maxPages) {
+                    $hasMore = true;
+                    break;
+                }
                 $page++;
                 continue;
             }
@@ -336,6 +375,13 @@ class AttendancePullService
 
             break;
         }
+
+        $this->lastCursorMeta = [
+            'has_more'         => $hasMore,
+            'next_before'      => $finalNextBefore,
+            'oldest_timestamp' => $oldestOverall ? $oldestOverall->toDateTimeString() : null,
+            'pages_fetched'    => $pagesFetched,
+        ];
 
         return $allItems;
     }

@@ -820,9 +820,11 @@ class AttendanceReportController extends Controller
             'date_to'      => 'required|date|after_or_equal:date_from',
             'dry_run'      => 'nullable|boolean',
             'ignore_leave' => 'nullable|boolean',
-            'api_url'      => 'nullable|url|max:500',
-            'api_key'      => 'nullable|string|max:300',
-            'api_channel'  => 'nullable|string|in:all,medic,roxwood',
+            'api_url'       => 'nullable|url|max:500',
+            'api_key'       => 'nullable|string|max:300',
+            'api_channel'   => 'nullable|string|in:all,medic,roxwood',
+            'before_cursor' => 'nullable|string|max:40',
+            'max_pages'     => 'nullable|integer|min:1|max:20',
             'raw_text'     => 'nullable|string|max:2097152',
             'channel_id'   => 'nullable|string|max:30',
             'bot_token'    => 'nullable|string|max:300',
@@ -880,6 +882,14 @@ class AttendanceReportController extends Controller
                 $options['api_key'] = $apiKey;
             }
             $options['auth'] = 'api_key';
+
+            if (!empty($validated['max_pages'])) {
+                $options['chunked'] = true;
+                $options['max_pages'] = (int) $validated['max_pages'];
+            }
+            if (!empty($validated['before_cursor'])) {
+                $options['before_cursor'] = trim((string) $validated['before_cursor']);
+            }
         } elseif ($mode === 'discord_paste') {
             $rawText = trim((string) ($validated['raw_text'] ?? ''));
             if ($rawText === '') {

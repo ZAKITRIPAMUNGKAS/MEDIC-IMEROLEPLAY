@@ -698,5 +698,22 @@ TEXT;
 
         // Ensure API key never leaks in response
         $this->assertStringNotContainsString('test-ime-api-key', $res->getContent());
+
+        // Verify chunked cursor mode (max_pages=1) returns cursor metadata cleanly for frontend batching
+        $chunk1 = $this->actingAs($admin)->postJson(route('admin.attendance-reports.pull'), [
+            'mode'        => 'ime_api',
+            'api_channel' => 'medic',
+            'api_url'     => 'https://imeroleplay.com/api/medic',
+            'api_key'     => 'test-ime-api-key',
+            'date_from'   => '2026-11-30',
+            'date_to'     => '2026-12-06',
+            'dry_run'     => true,
+            'max_pages'   => 1,
+        ]);
+
+        $chunk1->assertOk()
+            ->assertJsonPath('stats.cursor.has_more', true)
+            ->assertJsonPath('stats.cursor.next_before', '15790001')
+            ->assertJsonPath('stats.cursor.pages_fetched', 1);
     }
 }

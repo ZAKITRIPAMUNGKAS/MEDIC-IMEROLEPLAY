@@ -1186,6 +1186,12 @@
                 <!-- Error Banner -->
                 <div id="pullErrorBox" class="hidden bg-red-500/20 border border-red-400/50 rounded-xl p-3.5 text-sm text-red-200"></div>
 
+                <!-- Live Chunk Progress Banner -->
+                <div id="pullProgressBox" class="hidden bg-indigo-500/20 border border-indigo-400/50 rounded-xl p-3.5 text-xs sm:text-sm text-indigo-100 flex items-center gap-3">
+                    <i class="fas fa-spinner fa-spin text-indigo-300 text-base"></i>
+                    <div id="pullProgressText" class="flex-1">Memulai penarikan data...</div>
+                </div>
+
                 <!-- Results & Preview Box -->
                 <div id="pullResultBox" class="hidden space-y-4 bg-slate-950/70 border border-indigo-400/40 rounded-xl p-4">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -2016,42 +2022,119 @@
             .replace(/'/g, '&#039;');
     }
 
+    function renderPullStatsPanel(st, headline, dryRun) {
+        const resBox = document.getElementById('pullResultBox');
+        resBox.classList.remove('hidden');
+        document.getElementById('pullResultHeadline').textContent = headline;
+
+        const badge = document.getElementById('pullResultModeBadge');
+        if (dryRun) {
+            badge.textContent = 'SIMULASI (DRY-RUN) — BELUM DISIMPAN';
+            badge.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-500/30 text-sky-200 border border-sky-400/40';
+            document.getElementById('pullStatImportedLabel').textContent = 'Siap Diimpor';
+        } else {
+            badge.textContent = 'TERSIMPAN DI DATABASE';
+            badge.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/30 text-emerald-200 border border-emerald-400/40';
+            document.getElementById('pullStatImportedLabel').textContent = 'Berhasil Diimpor';
+        }
+
+        document.getElementById('pullStatParsed').textContent = st.parsed_sessions ?? 0;
+        document.getElementById('pullStatImported').textContent = st.imported ?? 0;
+        document.getElementById('pullStatUpdated').textContent = st.updated ?? 0;
+        document.getElementById('pullStatSkipped').textContent = st.skipped_dup ?? 0;
+        document.getElementById('pullStatUnmapped').textContent = st.unmapped ?? 0;
+
+        const samples = Array.isArray(st.samples) ? st.samples : [];
+        const samplesWrap = document.getElementById('pullSamplesWrap');
+        const tbody = document.getElementById('pullSamplesBody');
+
+        if (samples.length > 0) {
+            samplesWrap.classList.remove('hidden');
+            tbody.innerHTML = samples.map(row => {
+                let statusBadge = `<span class="px-2 py-0.5 rounded bg-slate-600/50 text-gray-200">${escapePullHtml(row.result)}</span>`;
+                if (row.status === 'imported') {
+                    statusBadge = `<span class="px-2 py-0.5 rounded bg-emerald-500/30 text-emerald-200 font-semibold">${dryRun ? 'SIAP IMPOR' : 'DIIMPOR'}</span>`;
+                } else if (row.status === 'updated') {
+                    statusBadge = `<span class="px-2 py-0.5 rounded bg-sky-500/30 text-sky-200 font-semibold">UPDATE OUT</span>`;
+                } else if (row.status === 'unmapped') {
+                    statusBadge = `<span class="px-2 py-0.5 rounded bg-amber-500/30 text-amber-200 font-semibold">UNMAPPED</span>`;
+                } else if (row.status === 'skipped') {
+                    statusBadge = `<span class="px-2 py-0.5 rounded bg-slate-500/30 text-gray-300">${row.reason === 'on_leave' ? 'CUTI' : 'SUDAH ADA'}</span>`;
+                }
+
+                const matchedCell = row.matched_user
+                    ? `<span class="text-emerald-300 font-medium">${escapePullHtml(row.matched_user)}</span>`
+                    : `<span class="text-amber-300 italic">Belum cocok CID</span>`;
+
+                return `<tr class="hover:bg-white/5">
+                    <td class="px-3 py-2">
+                        <div class="font-semibold text-white">${escapePullHtml(row.player_name)}</div>
+                        <div class="text-[11px] text-gray-400 font-mono">${escapePullHtml(row.player_id)}</div>
+                    </td>
+                    <td class="px-3 py-2">${matchedCell}</td>
+                    <td class="px-3 py-2 font-mono text-[11px]">${escapePullHtml(row.clock_in)}</td>
+                    <td class="px-3 py-2 font-mono text-[11px]">${escapePullHtml(row.clock_out)}</td>
+                    <td class="px-3 py-2 font-mono font-semibold text-sky-200">${escapePullHtml(row.duration)}</td>
+                    <td class="px-3 py-2">${statusBadge}</td>
+                </tr>`;
+            }).join('');
+        } else {
+            samplesWrap.classList.add('hidden');
+            tbody.innerHTML = '';
+        }
+    }
+
+    async function sendSinglePullRequest(fd) {
+        const response = await fetch('{{ route("admin.attendance-reports.pull") }}', {
+            method: 'POST',
+            headers: {
+                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '{{ csrf_token() }}',
+                'Accept': 'application/json'
+            },
+            body: fd
+        });
+
+        const rawText = await response.text();
+        let result = null;
+        try {
+            result = JSON.parse(rawText);
+        } catch (parseErr) {
+            if (response.status === 504 || response.status === 524 || response.status === 502) {
+                throw new Error(`Koneksi ke server hosting timeout (HTTP ${response.status}). Coba perkecil rentang tanggal atau ulangi lagi.`);
+            }
+            if (response.status === 419) {
+                throw new Error('Sesi halaman kedaluwarsa (HTTP 419). Silakan refresh halaman lalu coba lagi.');
+            }
+            throw new Error(`Server mengembalikan respons tidak valid (HTTP ${response.status}). Silakan coba lagi.`);
+        }
+
+        if (!response.ok || !result.success) {
+            let msg = result.message || 'Gagal memproses pemulihan absensi.';
+            if (result.errors) {
+                const firstErr = Object.values(result.errors)[0];
+                if (Array.isArray(firstErr) && firstErr[0]) msg = firstErr[0];
+            }
+            throw new Error(msg);
+        }
+
+        return result;
+    }
+
     async function submitDiscordPull(dryRun) {
         const errBox = document.getElementById('pullErrorBox');
-        const resBox = document.getElementById('pullResultBox');
+        const progBox = document.getElementById('pullProgressBox');
+        const progText = document.getElementById('pullProgressText');
         const payrollTip = document.getElementById('pullPayrollTip');
         const btnDry = document.getElementById('btnPullDryRun');
         const btnExec = document.getElementById('btnPullExecute');
 
         errBox.classList.add('hidden');
+        progBox.classList.add('hidden');
         payrollTip.classList.add('hidden');
 
         const dateFrom = document.getElementById('pull_date_from').value;
         const dateTo = document.getElementById('pull_date_to').value;
         const ignoreLeave = document.getElementById('pull_ignore_leave').checked ? '1' : '0';
-
-        const fd = new FormData();
-        fd.append('mode', currentDiscordPullMode);
-        fd.append('date_from', dateFrom);
-        fd.append('date_to', dateTo);
-        fd.append('dry_run', dryRun ? '1' : '0');
-        fd.append('ignore_leave', ignoreLeave);
-
-        if (currentDiscordPullMode === 'ime_api') {
-            fd.append('api_channel', document.getElementById('pull_api_channel').value);
-            fd.append('api_url', document.getElementById('pull_api_url').value.trim());
-            fd.append('api_key', document.getElementById('pull_api_key').value.trim());
-        } else if (currentDiscordPullMode === 'discord_paste') {
-            fd.append('raw_text', document.getElementById('pull_raw_text').value);
-        } else if (currentDiscordPullMode === 'discord_bot') {
-            fd.append('channel_id', document.getElementById('pull_channel_id').value.trim());
-            fd.append('bot_token', document.getElementById('pull_bot_token').value.trim());
-        } else if (currentDiscordPullMode === 'file_upload') {
-            const fileInput = document.getElementById('pull_import_file');
-            if (fileInput.files && fileInput.files[0]) {
-                fd.append('import_file', fileInput.files[0]);
-            }
-        }
 
         const origDry = btnDry.innerHTML;
         const origExec = btnExec.innerHTML;
@@ -2064,102 +2147,136 @@
         }
 
         try {
-            const response = await fetch('{{ route("admin.attendance-reports.pull") }}', {
-                method: 'POST',
-                headers: {
-                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '{{ csrf_token() }}',
-                    'Accept': 'application/json'
-                },
-                body: fd
-            });
+            let finalStats = null;
+            let finalMessage = '';
 
-            const result = await response.json();
+            if (currentDiscordPullMode === 'ime_api') {
+                // Chunked cursor loop (3 pages per HTTP call = ~5 detik per batch -> anti 504 Gateway Timeout!)
+                const selectedChannel = document.getElementById('pull_api_channel').value;
+                const apiUrl = document.getElementById('pull_api_url').value.trim();
+                const apiKey = document.getElementById('pull_api_key').value.trim();
+                const channelsToPull = selectedChannel === 'all' ? ['medic', 'roxwood'] : [selectedChannel];
 
-            if (!response.ok || !result.success) {
-                let msg = result.message || 'Gagal memproses pemulihan absensi.';
-                if (result.errors) {
-                    const firstErr = Object.values(result.errors)[0];
-                    if (Array.isArray(firstErr) && firstErr[0]) msg = firstErr[0];
-                }
-                throw new Error(msg);
-            }
+                finalStats = {
+                    fetched_raw: 0,
+                    parsed_sessions: 0,
+                    imported: 0,
+                    updated: 0,
+                    skipped_dup: 0,
+                    skipped_leave: 0,
+                    unmapped: 0,
+                    errors: 0,
+                    samples: [],
+                };
 
-            const st = result.stats || {};
-            resBox.classList.remove('hidden');
-            document.getElementById('pullResultHeadline').textContent = result.message;
+                progBox.classList.remove('hidden');
+                let totalBatches = 0;
 
-            const badge = document.getElementById('pullResultModeBadge');
-            if (dryRun) {
-                badge.textContent = 'SIMULASI (DRY-RUN) — BELUM DISIMPAN';
-                badge.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-500/30 text-sky-200 border border-sky-400/40';
-                document.getElementById('pullStatImportedLabel').textContent = 'Siap Diimpor';
-            } else {
-                badge.textContent = 'TERSIMPAN DI DATABASE';
-                badge.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/30 text-emerald-200 border border-emerald-400/40';
-                document.getElementById('pullStatImportedLabel').textContent = 'Berhasil Diimpor';
-            }
+                for (const ch of channelsToPull) {
+                    const chLabel = ch === 'roxwood' ? 'Roxwood' : 'Medic Alta';
+                    let beforeCursor = null;
+                    let batchForChannel = 0;
 
-            document.getElementById('pullStatParsed').textContent = st.parsed_sessions ?? 0;
-            document.getElementById('pullStatImported').textContent = st.imported ?? 0;
-            document.getElementById('pullStatUpdated').textContent = st.updated ?? 0;
-            document.getElementById('pullStatSkipped').textContent = st.skipped_dup ?? 0;
-            document.getElementById('pullStatUnmapped').textContent = st.unmapped ?? 0;
+                    while (batchForChannel < 40) {
+                        batchForChannel++;
+                        totalBatches++;
+                        progText.textContent = `Menarik ${chLabel} (Batch #${batchForChannel})... Total sementara: ${finalStats.parsed_sessions} sesi (${finalStats.imported} ${dryRun ? 'siap impor' : 'tersimpan'})`;
 
-            const samples = Array.isArray(st.samples) ? st.samples : [];
-            const samplesWrap = document.getElementById('pullSamplesWrap');
-            const tbody = document.getElementById('pullSamplesBody');
+                        const fd = new FormData();
+                        fd.append('mode', 'ime_api');
+                        fd.append('date_from', dateFrom);
+                        fd.append('date_to', dateTo);
+                        fd.append('dry_run', dryRun ? '1' : '0');
+                        fd.append('ignore_leave', ignoreLeave);
+                        fd.append('api_channel', ch);
+                        fd.append('api_url', apiUrl);
+                        fd.append('api_key', apiKey);
+                        fd.append('max_pages', '3');
+                        if (beforeCursor) {
+                            fd.append('before_cursor', beforeCursor);
+                        }
 
-            if (samples.length > 0) {
-                samplesWrap.classList.remove('hidden');
-                tbody.innerHTML = samples.map(row => {
-                    let statusBadge = `<span class="px-2 py-0.5 rounded bg-slate-600/50 text-gray-200">${escapePullHtml(row.result)}</span>`;
-                    if (row.status === 'imported') {
-                        statusBadge = `<span class="px-2 py-0.5 rounded bg-emerald-500/30 text-emerald-200 font-semibold">${dryRun ? 'SIAP IMPOR' : 'DIIMPOR'}</span>`;
-                    } else if (row.status === 'updated') {
-                        statusBadge = `<span class="px-2 py-0.5 rounded bg-sky-500/30 text-sky-200 font-semibold">UPDATE OUT</span>`;
-                    } else if (row.status === 'unmapped') {
-                        statusBadge = `<span class="px-2 py-0.5 rounded bg-amber-500/30 text-amber-200 font-semibold">UNMAPPED</span>`;
-                    } else if (row.status === 'skipped') {
-                        statusBadge = `<span class="px-2 py-0.5 rounded bg-slate-500/30 text-gray-300">${row.reason === 'on_leave' ? 'CUTI' : 'SUDAH ADA'}</span>`;
+                        const batchRes = await sendSinglePullRequest(fd);
+                        const bs = batchRes.stats || {};
+
+                        finalStats.fetched_raw += (bs.fetched_raw || 0);
+                        finalStats.parsed_sessions += (bs.parsed_sessions || 0);
+                        finalStats.imported += (bs.imported || 0);
+                        finalStats.updated += (bs.updated || 0);
+                        finalStats.skipped_dup += (bs.skipped_dup || 0);
+                        finalStats.skipped_leave += (bs.skipped_leave || 0);
+                        finalStats.unmapped += (bs.unmapped || 0);
+                        finalStats.errors += (bs.errors || 0);
+
+                        if (Array.isArray(bs.samples) && finalStats.samples.length < 200) {
+                            for (const row of bs.samples) {
+                                if (finalStats.samples.length < 200) {
+                                    finalStats.samples.push(row);
+                                }
+                            }
+                        }
+
+                        const cur = bs.cursor || {};
+                        const oldestInfo = cur.oldest_timestamp ? ` (mundur s/d ${cur.oldest_timestamp})` : '';
+                        const liveHeadline = `Sedang memindai ${chLabel}${oldestInfo}... ${finalStats.parsed_sessions} sesi ditemukan`;
+                        renderPullStatsPanel(finalStats, liveHeadline, dryRun);
+
+                        if (!cur.has_more || !cur.next_before) {
+                            break;
+                        }
+                        beforeCursor = cur.next_before;
                     }
+                }
 
-                    const matchedCell = row.matched_user
-                        ? `<span class="text-emerald-300 font-medium">${escapePullHtml(row.matched_user)}</span>`
-                        : `<span class="text-amber-300 italic">Belum cocok CID</span>`;
+                progBox.classList.add('hidden');
+                finalMessage = dryRun
+                    ? `Simulasi selesai (${totalBatches} batch): ${finalStats.parsed_sessions} sesi terbaca (${finalStats.imported} siap diimpor, ${finalStats.updated} update clock-out, ${finalStats.skipped_dup} duplikat dilewati, ${finalStats.unmapped} unmapped).`
+                    : `Pemulihan selesai (${totalBatches} batch): ${finalStats.imported} sesi baru berhasil diimpor, ${finalStats.updated} sesi diperbarui, ${finalStats.skipped_dup} duplikat dilewati.`;
 
-                    return `<tr class="hover:bg-white/5">
-                        <td class="px-3 py-2">
-                            <div class="font-semibold text-white">${escapePullHtml(row.player_name)}</div>
-                            <div class="text-[11px] text-gray-400 font-mono">${escapePullHtml(row.player_id)}</div>
-                        </td>
-                        <td class="px-3 py-2">${matchedCell}</td>
-                        <td class="px-3 py-2 font-mono text-[11px]">${escapePullHtml(row.clock_in)}</td>
-                        <td class="px-3 py-2 font-mono text-[11px]">${escapePullHtml(row.clock_out)}</td>
-                        <td class="px-3 py-2 font-mono font-semibold text-sky-200">${escapePullHtml(row.duration)}</td>
-                        <td class="px-3 py-2">${statusBadge}</td>
-                    </tr>`;
-                }).join('');
+                renderPullStatsPanel(finalStats, finalMessage, dryRun);
             } else {
-                samplesWrap.classList.add('hidden');
-                tbody.innerHTML = '';
+                const fd = new FormData();
+                fd.append('mode', currentDiscordPullMode);
+                fd.append('date_from', dateFrom);
+                fd.append('date_to', dateTo);
+                fd.append('dry_run', dryRun ? '1' : '0');
+                fd.append('ignore_leave', ignoreLeave);
+
+                if (currentDiscordPullMode === 'discord_paste') {
+                    fd.append('raw_text', document.getElementById('pull_raw_text').value);
+                } else if (currentDiscordPullMode === 'discord_bot') {
+                    fd.append('channel_id', document.getElementById('pull_channel_id').value.trim());
+                    fd.append('bot_token', document.getElementById('pull_bot_token').value.trim());
+                } else if (currentDiscordPullMode === 'file_upload') {
+                    const fileInput = document.getElementById('pull_import_file');
+                    if (fileInput.files && fileInput.files[0]) {
+                        fd.append('import_file', fileInput.files[0]);
+                    }
+                }
+
+                const result = await sendSinglePullRequest(fd);
+                finalStats = result.stats || {};
+                finalMessage = result.message;
+                renderPullStatsPanel(finalStats, finalMessage, dryRun);
             }
 
             if (!dryRun) {
-                showToast('success', 'Pemulihan Absensi Berhasil', result.message);
-                if ((st.imported || 0) > 0 || (st.updated || 0) > 0) {
+                showToast('success', 'Pemulihan Absensi Berhasil', finalMessage);
+                if ((finalStats.imported || 0) > 0 || (finalStats.updated || 0) > 0) {
                     payrollTip.classList.remove('hidden');
                     setTimeout(() => {
                         const url = new URL(window.location.href);
                         url.searchParams.set('date_from', dateFrom);
                         url.searchParams.set('date_to', dateTo);
                         window.location.href = url.toString();
-                    }, 2800);
+                    }, 3000);
                 }
             } else {
-                showToast('info', 'Simulasi Selesai', result.message);
+                showToast('info', 'Simulasi Selesai', finalMessage);
             }
         } catch (err) {
-            errBox.textContent = err.message || 'Terjadi kesalahan saat memproses log Discord.';
+            progBox.classList.add('hidden');
+            errBox.textContent = err.message || 'Terjadi kesalahan saat memproses penarikan log.';
             errBox.classList.remove('hidden');
             showToast('error', 'Gagal Memproses', err.message || 'Terjadi kesalahan.');
         } finally {
