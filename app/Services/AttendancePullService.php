@@ -84,9 +84,12 @@ class AttendancePullService
             'unmapped'        => 0,
             'errors'          => 0,
             'samples'         => [],
+            'unmapped_summary'=> [],
             'error_details'   => [],
             'cursor'          => $this->lastCursorMeta,
         ];
+
+        $unmappedMap = [];
 
         $sourceLabel = match ($source) {
             'discord'               => 'discord_pull',
@@ -118,6 +121,27 @@ class AttendancePullService
                 $stats['updated']++;
             } elseif ($status === 'unmapped') {
                 $stats['unmapped']++;
+                $uKey = strtolower(trim((string) ($rec['player_name'] ?: $rec['player_id'])));
+                $durSec = $this->parseDurationToSeconds($rec['time_on_duty'] ?? null) ?? 0;
+                $dateStr = substr((string) $rec['clock_in'], 0, 10);
+                if (!isset($unmappedMap[$uKey])) {
+                    $unmappedMap[$uKey] = [
+                        'player_name'   => $rec['player_name'] ?: $rec['player_id'],
+                        'player_id'     => $rec['player_id'],
+                        'sessions'      => 0,
+                        'total_seconds' => 0,
+                        'first_date'    => $dateStr,
+                        'last_date'     => $dateStr,
+                    ];
+                }
+                $unmappedMap[$uKey]['sessions']++;
+                $unmappedMap[$uKey]['total_seconds'] += $durSec;
+                if ($dateStr !== '' && $dateStr < $unmappedMap[$uKey]['first_date']) {
+                    $unmappedMap[$uKey]['first_date'] = $dateStr;
+                }
+                if ($dateStr !== '' && $dateStr > $unmappedMap[$uKey]['last_date']) {
+                    $unmappedMap[$uKey]['last_date'] = $dateStr;
+                }
             } elseif ($status === 'skipped' && $reason === 'on_leave') {
                 $stats['skipped_leave']++;
             } elseif ($status === 'skipped') {
@@ -148,6 +172,19 @@ class AttendancePullService
                     'result'       => strtoupper($status) . ($reason ? " ({$reason})" : ''),
                 ];
             }
+        }
+
+        if (!empty($unmappedMap)) {
+            usort($unmappedMap, fn ($a, $b) => $b['sessions'] <=> $a['sessions'] ?: strcmp($a['player_name'], $b['player_name']));
+            $stats['unmapped_summary'] = array_map(fn ($u) => [
+                'player_name'    => $u['player_name'],
+                'player_id'      => $u['player_id'],
+                'sessions'       => $u['sessions'],
+                'total_seconds'  => $u['total_seconds'],
+                'total_duration' => $this->formatSeconds($u['total_seconds']),
+                'first_date'     => $u['first_date'],
+                'last_date'      => $u['last_date'],
+            ], array_values($unmappedMap));
         }
 
         Log::info('[AttendancePull] Sync finished', [

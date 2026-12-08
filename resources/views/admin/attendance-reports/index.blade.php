@@ -1229,9 +1229,50 @@
                         <strong>Berhasil masuk ke database!</strong> Jika Payroll minggu kemarin sudah terlanjur di-generate sebelumnya, silakan buka menu <strong>Admin → Payroll → Regenerate Week</strong> agar gaji minggu kemarin ikut terhitung otomatis.
                     </div>
 
+                    <!-- Grouped Unmapped Players Box -->
+                    <div id="pullUnmappedBox" class="hidden bg-amber-500/10 border border-amber-400/40 rounded-xl p-3.5 space-y-2.5">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div>
+                                <div class="text-xs sm:text-sm font-bold text-amber-200">
+                                    <i class="fas fa-user-slash mr-1.5 text-amber-400"></i>Daftar Nama Unmapped (Belum Cocok Akun Web)
+                                    <span id="pullUnmappedCountBadge" class="ml-1.5 px-2 py-0.5 rounded-full text-[11px] bg-amber-500/30 text-amber-100">0 orang</span>
+                                </div>
+                                <p class="text-[11px] text-amber-200/80 mt-0.5">Samakan nama profil akun staf di web (atau minta staf daftar dulu), lalu klik Simpan ulang — data lain otomatis dilewati anti-duplikat.</p>
+                            </div>
+                            <button type="button" onclick="copyUnmappedList()"
+                                class="inline-flex items-center justify-center px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500/25 hover:bg-amber-500/40 text-amber-100 border border-amber-400/40 transition shrink-0">
+                                <i class="fas fa-copy mr-1.5"></i>Copy Daftar Nama
+                            </button>
+                        </div>
+                        <div class="max-h-52 overflow-y-auto rounded-lg border border-amber-400/25">
+                            <table class="w-full text-xs text-left">
+                                <thead class="bg-slate-900/95 text-amber-200 sticky top-0">
+                                    <tr>
+                                        <th class="px-3 py-2">#</th>
+                                        <th class="px-3 py-2">Nama di Log Game</th>
+                                        <th class="px-3 py-2 text-center">Jumlah Sesi</th>
+                                        <th class="px-3 py-2">Total Durasi</th>
+                                        <th class="px-3 py-2">Rentang Tanggal</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="pullUnmappedBody" class="divide-y divide-amber-400/15 text-amber-100"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
                     <!-- Preview Table -->
                     <div id="pullSamplesWrap" class="hidden">
-                        <div class="text-xs font-semibold text-sky-200 mb-2">Daftar Sesi Terdeteksi:</div>
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                            <div class="text-xs font-semibold text-sky-200">Daftar Sesi Terdeteksi:</div>
+                            <div class="flex gap-1.5">
+                                <button type="button" onclick="setPullSampleFilter('all')" id="pullFilter-all"
+                                    class="pull-sample-filter px-2.5 py-1 rounded text-[11px] font-semibold bg-indigo-500/40 text-white border border-indigo-400/50">Semua</button>
+                                <button type="button" onclick="setPullSampleFilter('unmapped')" id="pullFilter-unmapped"
+                                    class="pull-sample-filter px-2.5 py-1 rounded text-[11px] font-semibold bg-white/10 text-amber-200 border border-white/15">Hanya Unmapped</button>
+                                <button type="button" onclick="setPullSampleFilter('imported')" id="pullFilter-imported"
+                                    class="pull-sample-filter px-2.5 py-1 rounded text-[11px] font-semibold bg-white/10 text-emerald-200 border border-white/15">Siap / Diimpor</button>
+                            </div>
+                        </div>
                         <div class="max-h-60 overflow-y-auto rounded-lg border border-white/10">
                             <table class="w-full text-xs text-left">
                                 <thead class="bg-slate-900/95 text-gray-300 sticky top-0">
@@ -2029,7 +2070,47 @@
             .replace(/'/g, '&#039;');
     }
 
+    let lastPullRenderState = { stats: null, headline: '', dryRun: true };
+    let currentPullSampleFilter = 'all';
+
+    function formatSecHms(sec) {
+        sec = Math.max(0, Math.floor(sec || 0));
+        const h = String(Math.floor(sec / 3600)).padStart(2, '0');
+        const m = String(Math.floor((sec % 3600) / 60)).padStart(2, '0');
+        const s = String(sec % 60).padStart(2, '0');
+        return `${h}:${m}:${s}`;
+    }
+
+    function setPullSampleFilter(filter) {
+        currentPullSampleFilter = filter;
+        document.querySelectorAll('.pull-sample-filter').forEach(btn => {
+            btn.classList.remove('bg-indigo-500/40', 'border-indigo-400/50', 'text-white');
+            btn.classList.add('bg-white/10', 'border-white/15');
+        });
+        const active = document.getElementById('pullFilter-' + filter);
+        if (active) {
+            active.classList.remove('bg-white/10', 'border-white/15');
+            active.classList.add('bg-indigo-500/40', 'border-indigo-400/50', 'text-white');
+        }
+        if (lastPullRenderState.stats) {
+            renderPullStatsPanel(lastPullRenderState.stats, lastPullRenderState.headline, lastPullRenderState.dryRun);
+        }
+    }
+
+    function copyUnmappedList() {
+        const list = lastPullRenderState.stats?.unmapped_summary || [];
+        if (!list.length) return;
+        const lines = list.map((u, idx) => `${idx + 1}. ${u.player_name} (${u.sessions} sesi, total ${u.total_duration})`);
+        const text = `Daftar Staf EMS Unmapped (Belum Cocok Akun Web):\n` + lines.join('\n');
+        navigator.clipboard.writeText(text).then(() => {
+            showToast('success', 'Disalin ke Clipboard', `${list.length} nama unmapped berhasil disalin.`);
+        }).catch(() => {
+            showToast('error', 'Gagal Menyalin', 'Browser menolak akses clipboard.');
+        });
+    }
+
     function renderPullStatsPanel(st, headline, dryRun) {
+        lastPullRenderState = { stats: st, headline, dryRun };
         const resBox = document.getElementById('pullResultBox');
         resBox.classList.remove('hidden');
         document.getElementById('pullResultHeadline').textContent = headline;
@@ -2051,13 +2132,38 @@
         document.getElementById('pullStatSkipped').textContent = st.skipped_dup ?? 0;
         document.getElementById('pullStatUnmapped').textContent = st.unmapped ?? 0;
 
-        const samples = Array.isArray(st.samples) ? st.samples : [];
+        // Render grouped Unmapped Players box
+        const unmappedList = Array.isArray(st.unmapped_summary) ? st.unmapped_summary : [];
+        const unmappedBox = document.getElementById('pullUnmappedBox');
+        const unmappedBody = document.getElementById('pullUnmappedBody');
+        const unmappedBadge = document.getElementById('pullUnmappedCountBadge');
+        if (unmappedList.length > 0) {
+            unmappedBox.classList.remove('hidden');
+            unmappedBadge.textContent = `${unmappedList.length} orang (${st.unmapped ?? 0} sesi)`;
+            unmappedBody.innerHTML = unmappedList.map((u, idx) => `
+                <tr class="hover:bg-amber-500/10">
+                    <td class="px-3 py-2 text-amber-300/80">${idx + 1}</td>
+                    <td class="px-3 py-2 font-semibold text-white">${escapePullHtml(u.player_name)}</td>
+                    <td class="px-3 py-2 text-center font-bold text-amber-200">${u.sessions} sesi</td>
+                    <td class="px-3 py-2 font-mono text-amber-100">${escapePullHtml(u.total_duration || formatSecHms(u.total_seconds))}</td>
+                    <td class="px-3 py-2 font-mono text-[11px] text-amber-200/80">${escapePullHtml(u.first_date)}${u.last_date && u.last_date !== u.first_date ? ' s/d ' + escapePullHtml(u.last_date) : ''}</td>
+                </tr>
+            `).join('');
+        } else {
+            unmappedBox.classList.add('hidden');
+            unmappedBody.innerHTML = '';
+        }
+
+        const allSamples = Array.isArray(st.samples) ? st.samples : [];
+        const samples = currentPullSampleFilter === 'all'
+            ? allSamples
+            : allSamples.filter(row => row.status === currentPullSampleFilter);
         const samplesWrap = document.getElementById('pullSamplesWrap');
         const tbody = document.getElementById('pullSamplesBody');
 
-        if (samples.length > 0) {
+        if (allSamples.length > 0) {
             samplesWrap.classList.remove('hidden');
-            tbody.innerHTML = samples.map(row => {
+            tbody.innerHTML = samples.length > 0 ? samples.map(row => {
                 let statusBadge = `<span class="px-2 py-0.5 rounded bg-slate-600/50 text-gray-200">${escapePullHtml(row.result)}</span>`;
                 if (row.status === 'imported') {
                     statusBadge = `<span class="px-2 py-0.5 rounded bg-emerald-500/30 text-emerald-200 font-semibold">${dryRun ? 'SIAP IMPOR' : 'DIIMPOR'}</span>`;
@@ -2071,7 +2177,7 @@
 
                 const matchedCell = row.matched_user
                     ? `<span class="text-emerald-300 font-medium">${escapePullHtml(row.matched_user)}</span>`
-                    : `<span class="text-amber-300 italic">Belum cocok CID</span>`;
+                    : `<span class="text-amber-300 italic">Belum cocok akun web</span>`;
 
                 return `<tr class="hover:bg-white/5">
                     <td class="px-3 py-2">
@@ -2084,7 +2190,7 @@
                     <td class="px-3 py-2 font-mono font-semibold text-sky-200">${escapePullHtml(row.duration)}</td>
                     <td class="px-3 py-2">${statusBadge}</td>
                 </tr>`;
-            }).join('');
+            }).join('') : `<tr><td colspan="6" class="px-3 py-4 text-center text-gray-400">Tidak ada sesi dengan filter ini.</td></tr>`;
         } else {
             samplesWrap.classList.add('hidden');
             tbody.innerHTML = '';
@@ -2174,7 +2280,9 @@
                     unmapped: 0,
                     errors: 0,
                     samples: [],
+                    unmapped_summary: [],
                 };
+                const unmappedAgg = {};
 
                 progBox.classList.remove('hidden');
                 let totalBatches = 0;
@@ -2215,12 +2323,40 @@
                         finalStats.unmapped += (bs.unmapped || 0);
                         finalStats.errors += (bs.errors || 0);
 
-                        if (Array.isArray(bs.samples) && finalStats.samples.length < 200) {
+                        if (Array.isArray(bs.samples) && finalStats.samples.length < 250) {
                             for (const row of bs.samples) {
-                                if (finalStats.samples.length < 200) {
+                                if (finalStats.samples.length < 250) {
                                     finalStats.samples.push(row);
                                 }
                             }
+                        }
+
+                        if (Array.isArray(bs.unmapped_summary)) {
+                            for (const u of bs.unmapped_summary) {
+                                const uk = (u.player_name || u.player_id || '').toLowerCase().trim();
+                                if (!uk) continue;
+                                if (!unmappedAgg[uk]) {
+                                    unmappedAgg[uk] = {
+                                        player_name: u.player_name || u.player_id,
+                                        player_id: u.player_id || u.player_name,
+                                        sessions: 0,
+                                        total_seconds: 0,
+                                        first_date: u.first_date || '',
+                                        last_date: u.last_date || '',
+                                    };
+                                }
+                                unmappedAgg[uk].sessions += (u.sessions || 0);
+                                unmappedAgg[uk].total_seconds += (u.total_seconds || 0);
+                                if (u.first_date && (!unmappedAgg[uk].first_date || u.first_date < unmappedAgg[uk].first_date)) {
+                                    unmappedAgg[uk].first_date = u.first_date;
+                                }
+                                if (u.last_date && (!unmappedAgg[uk].last_date || u.last_date > unmappedAgg[uk].last_date)) {
+                                    unmappedAgg[uk].last_date = u.last_date;
+                                }
+                            }
+                            finalStats.unmapped_summary = Object.values(unmappedAgg)
+                                .sort((a, b) => (b.sessions - a.sessions) || a.player_name.localeCompare(b.player_name))
+                                .map(u => ({ ...u, total_duration: formatSecHms(u.total_seconds) }));
                         }
 
                         const cur = bs.cursor || {};

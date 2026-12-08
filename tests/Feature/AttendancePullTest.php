@@ -790,7 +790,9 @@ TEXT;
 
         $pullRes->assertOk()
             ->assertJsonPath('stats.imported', 1)
-            ->assertJsonPath('stats.unmapped', 2);
+            ->assertJsonPath('stats.unmapped', 2)
+            ->assertJsonCount(2, 'stats.unmapped_summary')
+            ->assertJsonPath('stats.unmapped_summary.0.sessions', 1);
 
         // Gu MUST still have ONLY his 1 original manual attendance (neither Chevalier nor Bagus matched Gu!)
         $this->assertEquals(1, Attendance::where('user_id', $gu->id)->count());
