@@ -989,5 +989,79 @@ class AttendanceReportController extends Controller
             ], 500);
         }
     }
+
+    /**
+     * Safely delete ONLY attendance records imported via historical pull within a date range
+     * (never touches manual admin entries or live real-time FiveM sessions).
+     */
+    public function rollbackPulledAttendance(Request $request)
+    {
+        $validated = $request->validate([
+            'date_from' => 'required|date',
+            'date_to'   => 'required|date|after_or_equal:date_from',
+        ]);
+
+        $tz = AttendancePullService::TIMEZONE;
+        $from = Carbon::parse($validated['date_from'], $tz)->startOfDay();
+        $to = Carbon::parse($validated['date_to'], $tz)->endOfDay();
+
+        try {
+            $deletedAttendances = 0;
+            $deletedAbsensi = 0;
+
+            DB::transaction(function () use ($from, $to, &$deletedAttendances, &$deletedAbsensi) {
+                $deletedAttendances = Attendance::whereBetween('work_date', [$from->toDateString(), $to->toDateString()])
+                    ->where('notes', 'like', 'Pulled automatically via %')
+                    ->delete();
+
+                $deletedAbsensi = \App\Models\Absensi::whereBetween('clock_in', [$from, $to])
+                    ->where(function ($q) {
+                        $q->whereIn('source', ['fivem_pull', 'discord_pull', 'discord_paste', 'file_pull'])
+                          ->orWhere(function ($sub) {
+                              $sub->where('source', 'unmapped')
+                                  ->where(function ($n) {
+                                      $n->where('notes', 'like', '%via fivem_pull%')
+                                        ->orWhere('notes', 'like', '%via discord_pull%')
+                                        ->orWhere('notes', 'like', '%via discord_paste%')
+                                        ->orWhere('notes', 'like', '%via file_pull%');
+                                  });
+                          });
+                    })
+                    ->delete();
+            });
+
+            \Log::warning('[AdminAttendancePull] Rolled back pulled attendance records', [
+                'admin_id'            => auth()->id(),
+                'admin_name'          => auth()->user()?->name,
+                'from'                => $from->toDateString(),
+                'to'                  => $to->toDateString(),
+                'deleted_attendances' => $deletedAttendances,
+                'deleted_absensi'     => $deletedAbsensi,
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'message' => sprintf(
+                    'Berhasil membersihkan %d data absensi & %d log hasil pull pada periode %s s/d %s. Silakan jalankan Simulasi & Simpan ulang.',
+                    $deletedAttendances,
+                    $deletedAbsensi,
+                    $from->toDateString(),
+                    $to->toDateString()
+                ),
+                'deleted_attendances' => $deletedAttendances,
+                'deleted_absensi'     => $deletedAbsensi,
+            ]);
+        } catch (\Throwable $e) {
+            \Log::error('[AdminAttendancePull] Rollback failed', [
+                'admin_id' => auth()->id(),
+                'error'    => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal membersihkan data hasil pull: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
 }
 

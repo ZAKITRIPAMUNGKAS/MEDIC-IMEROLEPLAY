@@ -716,4 +716,98 @@ TEXT;
             ->assertJsonPath('stats.cursor.next_before', '15790001')
             ->assertJsonPath('stats.cursor.pages_fetched', 1);
     }
+
+    public function test_short_name_or_empty_citizen_id_never_steals_other_players_and_rollback_preserves_manual_records(): void
+    {
+        $admin = $this->createAdminUser(true);
+
+        // Reproduce exact anomaly: user "Gu" with empty citizen_id/staff_id and 2-letter name
+        $gu = User::factory()->create([
+            'citizen_id' => '',
+            'staff_id'   => '',
+            'name'       => 'Gu',
+            'email'      => 'gusdakevin@gmail.com',
+        ]);
+
+        // Pre-existing legitimate manual attendance for Gu — MUST NOT be deleted by rollback-pull
+        $manualForGu = Attendance::create([
+            'user_id'          => $gu->id,
+            'work_date'        => '2026-12-03',
+            'clock_in'         => '2026-12-03 10:00:00',
+            'clock_out'        => '2026-12-03 11:00:00',
+            'session_number'   => 1,
+            'session_type'     => 'work',
+            'is_active'        => false,
+            'session_duration' => 3600,
+            'notes'            => 'Manual entry by admin',
+            'source'           => 'manual',
+        ]);
+
+        Http::fake([
+            'https://imeroleplay.com/api/medic?*' => Http::response([
+                'ok'         => true,
+                'channel'    => 'medic',
+                'count'      => 3,
+                'pagination' => ['limit' => 100, 'next_before' => null],
+                'data'       => [
+                    [
+                        'message_id'    => '9001',
+                        'timestamp_wib' => '2026-12-05 15:50:26',
+                        'name'          => 'Chevalier Shadow Yuuto',
+                        'clock_in'      => '2026-12-05 15:50:11',
+                        'clock_out'     => '2026-12-05 15:50:26',
+                        'duration'      => '00:00:15',
+                    ],
+                    [
+                        'message_id'    => '9002',
+                        'timestamp_wib' => '2026-12-05 17:00:00',
+                        'name'          => 'Bagus Pratama', // contains substring "gu", must NOT match "Gu"!
+                        'clock_in'      => '2026-12-05 16:00:00',
+                        'clock_out'     => '2026-12-05 17:00:00',
+                        'duration'      => '01:00:00',
+                    ],
+                    [
+                        'message_id'    => '9003',
+                        'timestamp_wib' => '2026-12-05 19:00:00',
+                        'name'          => 'Zoel Lysander', // legitimate registered staff
+                        'clock_in'      => '2026-12-05 18:00:00',
+                        'clock_out'     => '2026-12-05 19:00:00',
+                        'duration'      => '01:00:00',
+                    ],
+                ],
+            ], 200),
+        ]);
+
+        $pullRes = $this->actingAs($admin)->postJson(route('admin.attendance-reports.pull'), [
+            'mode'        => 'ime_api',
+            'api_channel' => 'medic',
+            'api_url'     => 'https://imeroleplay.com/api/medic',
+            'api_key'     => 'test-key',
+            'date_from'   => '2026-11-30',
+            'date_to'     => '2026-12-06',
+            'dry_run'     => false,
+        ]);
+
+        $pullRes->assertOk()
+            ->assertJsonPath('stats.imported', 1)
+            ->assertJsonPath('stats.unmapped', 2);
+
+        // Gu MUST still have ONLY his 1 original manual attendance (neither Chevalier nor Bagus matched Gu!)
+        $this->assertEquals(1, Attendance::where('user_id', $gu->id)->count());
+        // Zoel Lysander matched & imported
+        $this->assertEquals(1, Attendance::where('user_id', $this->staff->id)->count());
+
+        // Now test 1-click rollback-pull: deletes Zoel's pulled record & unmapped absensi, preserves Gu's manual record!
+        $rbRes = $this->actingAs($admin)->postJson(route('admin.attendance-reports.rollback-pull'), [
+            'date_from' => '2026-11-30',
+            'date_to'   => '2026-12-06',
+        ]);
+
+        $rbRes->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('deleted_attendances', 1);
+
+        $this->assertDatabaseHas('attendances', ['id' => $manualForGu->id]);
+        $this->assertEquals(0, Attendance::where('user_id', $this->staff->id)->count());
+    }
 }

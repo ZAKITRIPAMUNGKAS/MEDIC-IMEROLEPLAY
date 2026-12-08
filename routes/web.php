@@ -342,6 +342,8 @@ Route::middleware(['auth', 'staff'])->prefix('admin')->name('admin.')->group(fun
         ->middleware('permission:manage_attendance_advanced')->name('attendance-reports.manual');
     Route::post('/attendance-reports/pull', [\App\Http\Controllers\Admin\AttendanceReportController::class, 'pullHistoricalAttendance'])
         ->middleware('permission:manage_attendance_advanced')->name('attendance-reports.pull');
+    Route::post('/attendance-reports/rollback-pull', [\App\Http\Controllers\Admin\AttendanceReportController::class, 'rollbackPulledAttendance'])
+        ->middleware('permission:manage_attendance_advanced')->name('attendance-reports.rollback-pull');
     Route::put('/attendance-reports/{id}', [\App\Http\Controllers\Admin\AttendanceReportController::class, 'updateAttendance'])
         ->middleware('permission:manage_attendance_advanced')->name('attendance-reports.update');
     Route::delete('/attendance-reports/{id}', [\App\Http\Controllers\Admin\AttendanceReportController::class, 'deleteAttendance'])

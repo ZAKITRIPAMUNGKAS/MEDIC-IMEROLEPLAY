@@ -1253,10 +1253,17 @@
 
             <!-- Modal Footer -->
             <div class="px-5 sm:px-6 py-4 border-t border-indigo-400/30 bg-slate-950/80 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-                <button type="button" onclick="closeDiscordPullModal()"
-                    class="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-gray-200 rounded-lg text-sm font-semibold border border-white/15 transition">
-                    Tutup
-                </button>
+                <div class="flex flex-col sm:flex-row gap-2">
+                    <button type="button" onclick="closeDiscordPullModal()"
+                        class="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-gray-200 rounded-lg text-sm font-semibold border border-white/15 transition">
+                        Tutup
+                    </button>
+                    <button type="button" id="btnRollbackPull" onclick="rollbackPulledAttendance()"
+                        class="inline-flex items-center justify-center px-3.5 py-2.5 bg-red-500/20 hover:bg-red-500/35 text-red-200 rounded-lg text-xs sm:text-sm font-semibold border border-red-400/40 transition"
+                        title="Hapus khusus data hasil pull di periode terpilih (data absensi asli/manual tidak disentuh)">
+                        <i class="fas fa-undo-alt mr-1.5"></i>Bersihkan Hasil Pull
+                    </button>
+                </div>
                 <div class="flex flex-col sm:flex-row gap-2.5">
                     <button type="button" id="btnPullDryRun" onclick="submitDiscordPull(true)"
                         class="inline-flex items-center justify-center px-4 py-2.5 bg-sky-500/25 hover:bg-sky-500/40 text-sky-100 rounded-lg text-sm font-semibold border border-sky-400/50 transition">
@@ -2284,6 +2291,55 @@
             btnExec.disabled = false;
             btnDry.innerHTML = origDry;
             btnExec.innerHTML = origExec;
+        }
+    }
+
+    async function rollbackPulledAttendance() {
+        const dateFrom = document.getElementById('pull_date_from').value;
+        const dateTo = document.getElementById('pull_date_to').value;
+        if (!dateFrom || !dateTo) {
+            showToast('error', 'Periode Kosong', 'Pilih Dari Tanggal dan Sampai Tanggal terlebih dahulu.');
+            return;
+        }
+
+        const ok = confirm(
+            `Bersihkan SEMUA data absensi hasil Pull/Backfill pada periode ${dateFrom} s/d ${dateTo}?\n\n` +
+            `Aman: Data absensi FiveM real-time asli & input manual TIDAK akan terhapus.`
+        );
+        if (!ok) return;
+
+        const btn = document.getElementById('btnRollbackPull');
+        const origHtml = btn.innerHTML;
+        btn.disabled = true;
+        btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1.5"></i>Membersihkan...';
+
+        try {
+            const fd = new FormData();
+            fd.append('date_from', dateFrom);
+            fd.append('date_to', dateTo);
+
+            const response = await fetch('{{ route("admin.attendance-reports.rollback-pull") }}', {
+                method: 'POST',
+                headers: {
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '{{ csrf_token() }}',
+                    'Accept': 'application/json'
+                },
+                body: fd
+            });
+
+            const rawText = await response.text();
+            const result = JSON.parse(rawText);
+            if (!response.ok || !result.success) {
+                throw new Error(result.message || 'Gagal membersihkan data hasil pull.');
+            }
+
+            showToast('success', 'Data Hasil Pull Dibersihkan', result.message);
+            document.getElementById('pullResultBox').classList.add('hidden');
+        } catch (err) {
+            showToast('error', 'Gagal Membersihkan', err.message || 'Terjadi kesalahan.');
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = origHtml;
         }
     }
     </script>

@@ -108,72 +108,36 @@ class AttendanceIntegrationService
             return null;
         }
 
-        $rawPlayerId = (string) $playerId;
-        $normalizedPlayerId = trim(strtolower($rawPlayerId));
-        
+        $rawPlayerId = trim((string) $playerId);
+        $rawPlayerName = trim((string) $playerName);
+        $normalizedPlayerId = strtolower($rawPlayerId);
+        $isNameOnlyIdentifier = ($rawPlayerName !== '' && strtolower($rawPlayerName) === $normalizedPlayerId);
+
         // Bersihkan prefix umum FiveM (char1:, char2:, citizen:, cid:, id:, license:, steam:, discord:, qb:, esx:)
         $strippedPlayerId = preg_replace('/^(char\d+:|citizen:|cid:|id:|license:|license2:|steam:|discord:|qbus:|qb:|esx:|rh:|alta:|medic:|ems:)/i', '', $normalizedPlayerId);
         $strippedPlayerId = trim(str_replace(['#', ' ', '-', '.', ':'], '', $strippedPlayerId));
 
-        // 1. Coba cari berdasarkan citizen_id atau staff_id - Exact Match Case-Insensitive
-        $user = User::where(function($q) use ($normalizedPlayerId, $strippedPlayerId) {
-            $q->whereRaw('LOWER(TRIM(citizen_id)) = ?', [$normalizedPlayerId])
-              ->orWhereRaw('LOWER(TRIM(citizen_id)) = ?', [$strippedPlayerId])
-              ->orWhereRaw('LOWER(TRIM(staff_id)) = ?', [$normalizedPlayerId])
-              ->orWhereRaw('LOWER(TRIM(staff_id)) = ?', [$strippedPlayerId]);
-        })->first();
-
-        if ($user) {
-            return $user;
-        }
-
-        // 2. Coba jika di DB ada prefix atau kebalikannya (Stripped DB citizen_id / staff_id = strippedPlayerId)
-        if (!empty($strippedPlayerId)) {
-            $user = User::where(function ($q) use ($strippedPlayerId) {
-                $q->where(function($sq) use ($strippedPlayerId) {
-                    $sq->whereNotNull('citizen_id')
-                       ->where(function($ssq) use ($strippedPlayerId) {
-                           $ssq->whereRaw("LOWER(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(citizen_id), ' ', ''), '#', ''), '-', ''), ':', '')) = ?", [$strippedPlayerId])
-                               ->orWhereRaw("LOWER(REPLACE(citizen_id, 'char1:', '')) = ?", [$strippedPlayerId])
-                               ->orWhereRaw("LOWER(REPLACE(citizen_id, 'char2:', '')) = ?", [$strippedPlayerId])
-                               ->orWhereRaw("LOWER(REPLACE(citizen_id, 'citizen:', '')) = ?", [$strippedPlayerId]);
-                       });
-                })
-                ->orWhere(function($sq) use ($strippedPlayerId) {
-                    $sq->whereNotNull('staff_id')
-                       ->where(function($ssq) use ($strippedPlayerId) {
-                           $ssq->whereRaw("LOWER(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(staff_id), ' ', ''), '#', ''), '-', ''), ':', '')) = ?", [$strippedPlayerId])
-                               ->orWhereRaw("LOWER(REPLACE(staff_id, 'char1:', '')) = ?", [$strippedPlayerId])
-                               ->orWhereRaw("LOWER(REPLACE(staff_id, 'char2:', '')) = ?", [$strippedPlayerId])
-                               ->orWhereRaw("LOWER(REPLACE(staff_id, 'citizen:', '')) = ?", [$strippedPlayerId]);
-                       });
-                });
-            })->first();
-
-            if ($user) {
-                return $user;
-            }
-        }
-
         $isSqlite = \Illuminate\Support\Facades\DB::getDriverName() === 'sqlite';
-        $concatCit = $isSqlite ? "('%' || LOWER(TRIM(citizen_id)) || '%')" : "CONCAT('%', LOWER(TRIM(citizen_id)), '%')";
-        $concatStaff = $isSqlite ? "('%' || LOWER(TRIM(staff_id)) || '%')" : "CONCAT('%', LOWER(TRIM(staff_id)), '%')";
+        $lenFn = $isSqlite ? 'LENGTH' : 'CHAR_LENGTH';
 
-        // 3. Coba cari jika salah satu mengandung yang lain (Substring match untuk ID >= 4 karakter)
-        if (strlen($strippedPlayerId) >= 4) {
-            $user = User::where(function ($q) use ($strippedPlayerId, $concatCit, $concatStaff) {
-                $q->where(function($sq) use ($strippedPlayerId, $concatCit) {
+        // 1-3. Pencocokan berdasarkan citizen_id / staff_id (lewati jika sumber hanya mengirim nama karakter tanpa CID)
+        if (!$isNameOnlyIdentifier && $normalizedPlayerId !== '' && $strippedPlayerId !== '') {
+            // 1. Exact Match Case-Insensitive (pastikan nilai di DB tidak kosong)
+            $user = User::where(function ($q) use ($normalizedPlayerId, $strippedPlayerId) {
+                $q->where(function ($sq) use ($normalizedPlayerId, $strippedPlayerId) {
                     $sq->whereNotNull('citizen_id')
-                       ->where(function($ssq) use ($strippedPlayerId, $concatCit) {
-                           $ssq->whereRaw('LOWER(citizen_id) LIKE ?', ['%' . $strippedPlayerId . '%'])
-                               ->orWhereRaw("? LIKE {$concatCit}", [$strippedPlayerId]);
+                       ->whereRaw("TRIM(citizen_id) != ''")
+                       ->where(function ($ssq) use ($normalizedPlayerId, $strippedPlayerId) {
+                           $ssq->whereRaw('LOWER(TRIM(citizen_id)) = ?', [$normalizedPlayerId])
+                               ->orWhereRaw('LOWER(TRIM(citizen_id)) = ?', [$strippedPlayerId]);
                        });
                 })
-                ->orWhere(function($sq) use ($strippedPlayerId, $concatStaff) {
+                ->orWhere(function ($sq) use ($normalizedPlayerId, $strippedPlayerId) {
                     $sq->whereNotNull('staff_id')
-                       ->where(function($ssq) use ($strippedPlayerId, $concatStaff) {
-                           $ssq->whereRaw('LOWER(staff_id) LIKE ?', ['%' . $strippedPlayerId . '%'])
-                               ->orWhereRaw("? LIKE {$concatStaff}", [$strippedPlayerId]);
+                       ->whereRaw("TRIM(staff_id) != ''")
+                       ->where(function ($ssq) use ($normalizedPlayerId, $strippedPlayerId) {
+                           $ssq->whereRaw('LOWER(TRIM(staff_id)) = ?', [$normalizedPlayerId])
+                               ->orWhereRaw('LOWER(TRIM(staff_id)) = ?', [$strippedPlayerId]);
                        });
                 });
             })->first();
@@ -181,18 +145,136 @@ class AttendanceIntegrationService
             if ($user) {
                 return $user;
             }
+
+            // 2. Stripped DB citizen_id / staff_id exact match
+            $user = User::where(function ($q) use ($strippedPlayerId) {
+                $q->where(function ($sq) use ($strippedPlayerId) {
+                    $sq->whereNotNull('citizen_id')
+                       ->whereRaw("TRIM(citizen_id) != ''")
+                       ->where(function ($ssq) use ($strippedPlayerId) {
+                           $ssq->whereRaw("LOWER(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(citizen_id), ' ', ''), '#', ''), '-', ''), ':', '')) = ?", [$strippedPlayerId])
+                               ->orWhereRaw("LOWER(REPLACE(TRIM(citizen_id), 'char1:', '')) = ?", [$strippedPlayerId])
+                               ->orWhereRaw("LOWER(REPLACE(TRIM(citizen_id), 'char2:', '')) = ?", [$strippedPlayerId])
+                               ->orWhereRaw("LOWER(REPLACE(TRIM(citizen_id), 'citizen:', '')) = ?", [$strippedPlayerId]);
+                       });
+                })
+                ->orWhere(function ($sq) use ($strippedPlayerId) {
+                    $sq->whereNotNull('staff_id')
+                       ->whereRaw("TRIM(staff_id) != ''")
+                       ->where(function ($ssq) use ($strippedPlayerId) {
+                           $ssq->whereRaw("LOWER(REPLACE(REPLACE(REPLACE(REPLACE(TRIM(staff_id), ' ', ''), '#', ''), '-', ''), ':', '')) = ?", [$strippedPlayerId])
+                               ->orWhereRaw("LOWER(REPLACE(TRIM(staff_id), 'char1:', '')) = ?", [$strippedPlayerId])
+                               ->orWhereRaw("LOWER(REPLACE(TRIM(staff_id), 'char2:', '')) = ?", [$strippedPlayerId])
+                               ->orWhereRaw("LOWER(REPLACE(TRIM(staff_id), 'citizen:', '')) = ?", [$strippedPlayerId]);
+                       });
+                });
+            })->first();
+
+            if ($user) {
+                return $user;
+            }
+
+            // 3. Substring match HANYA untuk ID >= 4 karakter di kedua sisi (mencegah '' / '-' / 'Gu' cocok dengan semua orang!)
+            if (strlen($strippedPlayerId) >= 4) {
+                $concatCit = $isSqlite ? "('%' || LOWER(TRIM(citizen_id)) || '%')" : "CONCAT('%', LOWER(TRIM(citizen_id)), '%')";
+                $concatStaff = $isSqlite ? "('%' || LOWER(TRIM(staff_id)) || '%')" : "CONCAT('%', LOWER(TRIM(staff_id)), '%')";
+
+                $user = User::where(function ($q) use ($strippedPlayerId, $concatCit, $concatStaff, $lenFn) {
+                    $q->where(function ($sq) use ($strippedPlayerId, $concatCit, $lenFn) {
+                        $sq->whereNotNull('citizen_id')
+                           ->whereRaw("{$lenFn}(TRIM(citizen_id)) >= 4")
+                           ->where(function ($ssq) use ($strippedPlayerId, $concatCit) {
+                               $ssq->whereRaw('LOWER(TRIM(citizen_id)) LIKE ?', ['%' . $strippedPlayerId . '%'])
+                                   ->orWhereRaw("? LIKE {$concatCit}", [$strippedPlayerId]);
+                           });
+                    })
+                    ->orWhere(function ($sq) use ($strippedPlayerId, $concatStaff, $lenFn) {
+                        $sq->whereNotNull('staff_id')
+                           ->whereRaw("{$lenFn}(TRIM(staff_id)) >= 4")
+                           ->where(function ($ssq) use ($strippedPlayerId, $concatStaff) {
+                               $ssq->whereRaw('LOWER(TRIM(staff_id)) LIKE ?', ['%' . $strippedPlayerId . '%'])
+                                   ->orWhereRaw("? LIKE {$concatStaff}", [$strippedPlayerId]);
+                           });
+                    });
+                })->first();
+
+                if ($user) {
+                    return $user;
+                }
+            }
         }
 
-        // 4. Coba cari berdasarkan nama (Smart Name Matching Fallback)
-        if (!empty($playerName)) {
-            $cleanPlayerName = trim(preg_replace('/^(rh\s*[-|–]?\s*|alta\s*[-|–]?\s*|roxwood\s*[-|–]?\s*|medic\s*[-|–]?\s*|ems\s*[-|–]?\s*|\[[^\]]+\]|\bdr\.?|\bdokter\b)/i', '', (string)$playerName));
-            $cleanPlayerName = trim(str_replace('_', ' ', $cleanPlayerName));
+        // 4. Smart Name Matching (Exact match dulu, lalu prefix-stripped exact, lalu word-boundary yang ketat)
+        if ($rawPlayerName !== '') {
+            $cleanPlayerName = $this->normalizeStaffNameForMatch($rawPlayerName);
 
-            if (strlen($cleanPlayerName) >= 3) {
-                $concatName = $isSqlite ? "('%' || name || '%')" : "CONCAT('%', name, '%')";
-                $user = User::where('name', 'LIKE', '%' . $cleanPlayerName . '%')
-                    ->orWhereRaw("? LIKE {$concatName}", [$cleanPlayerName])
+            if (mb_strlen($cleanPlayerName) >= 3) {
+                // 4a. Exact case-insensitive match
+                $user = User::whereRaw('LOWER(TRIM(name)) = ?', [strtolower($rawPlayerName)])
+                    ->orWhereRaw('LOWER(TRIM(name)) = ?', [strtolower($cleanPlayerName)])
                     ->first();
+
+                // 4b. Safe word-boundary matching (mencegah nama pendek seperti "Gu" cocok dengan "Chevalier Shadow Yuuto" atau "Bagus")
+                if (!$user) {
+                    $playerTokens = $this->tokenizeName($cleanPlayerName);
+                    if (!empty($playerTokens)) {
+                        $candidates = User::whereNotNull('name')
+                            ->whereRaw("{$lenFn}(TRIM(name)) >= 3")
+                            ->get(['id', 'name', 'citizen_id', 'staff_id', 'email', 'status']);
+
+                        $bestMatch = null;
+                        $bestScore = 0;
+
+                        foreach ($candidates as $cand) {
+                            $candClean = $this->normalizeStaffNameForMatch((string) $cand->name);
+                            if ($candClean === '') {
+                                continue;
+                            }
+
+                            // Exact match after stripping prefixes (Dr., [EMS], RH -, dll)
+                            if (strtolower($candClean) === strtolower($cleanPlayerName)) {
+                                $bestMatch = $cand;
+                                $bestScore = 100;
+                                break;
+                            }
+
+                            $candTokens = $this->tokenizeName($candClean);
+                            if (empty($candTokens)) {
+                                continue;
+                            }
+
+                            // Token containment: semua kata dari nama yang lebih pendek harus muncul utuh di nama yang lebih panjang
+                            $shorter = count($playerTokens) <= count($candTokens) ? $playerTokens : $candTokens;
+                            $longer = count($playerTokens) <= count($candTokens) ? $candTokens : $playerTokens;
+
+                            // Wajib minimal 2 kata utuh, ATAU 1 kata utuh dengan panjang >= 5 karakter (bukan 2 huruf seperti "Gu")
+                            $isSufficientlySpecific = count($shorter) >= 2 || (count($shorter) === 1 && mb_strlen($shorter[0]) >= 5);
+                            if (!$isSufficientlySpecific) {
+                                continue;
+                            }
+
+                            $allMatched = true;
+                            foreach ($shorter as $tok) {
+                                if (!in_array($tok, $longer, true)) {
+                                    $allMatched = false;
+                                    break;
+                                }
+                            }
+
+                            if ($allMatched) {
+                                $score = count($shorter) * 10;
+                                if ($score > $bestScore) {
+                                    $bestScore = $score;
+                                    $bestMatch = $cand;
+                                }
+                            }
+                        }
+
+                        if ($bestMatch) {
+                            $user = User::find($bestMatch->id);
+                        }
+                    }
+                }
 
                 if ($user) {
                     Log::info('[AttendanceIntegration] User matched via playerName fallback', [
@@ -201,9 +283,9 @@ class AttendanceIntegrationService
                         'matched_user' => $user->name,
                         'user_cit_id'  => $user->citizen_id,
                     ]);
-                    
-                    // Auto-sync citizen_id & staff_id jika kosong pada user yang cocok
-                    if (empty($user->citizen_id) && !empty($strippedPlayerId) && !str_starts_with($normalizedPlayerId, 'license:')) {
+
+                    // Auto-sync citizen_id & staff_id HANYA jika sumber mengirim real Citizen ID (bukan nama karakter)
+                    if (!$isNameOnlyIdentifier && empty($user->citizen_id) && !empty($strippedPlayerId) && !str_starts_with($normalizedPlayerId, 'license:')) {
                         $user->citizen_id = strtoupper($strippedPlayerId);
                         $user->staff_id = $user->staff_id ?: strtoupper($strippedPlayerId);
                         $user->save();
@@ -213,15 +295,14 @@ class AttendanceIntegrationService
                 }
             }
 
-            // 5. Coba cari jika playerName cocok dengan username email akun web (misal Steam Name = username email pendaftaran)
+            // 5. Email username fallback — HANYA exact match & panjang >= 5 karakter (bukan wildcard %...%)
             $alphanumericName = preg_replace('/[^a-zA-Z0-9]/', '', strtolower($cleanPlayerName));
-            if (!$isSqlite && strlen($alphanumericName) >= 4) {
-                $user = User::whereRaw("LOWER(REPLACE(SUBSTRING_INDEX(email, '@', 1), '.', '')) LIKE ?", ['%' . $alphanumericName . '%'])
-                    ->orWhereRaw("? LIKE CONCAT('%', LOWER(REPLACE(SUBSTRING_INDEX(email, '@', 1), '.', '')), '%')", [$alphanumericName])
+            if (!$isSqlite && strlen($alphanumericName) >= 5) {
+                $user = User::whereRaw("LOWER(REPLACE(SUBSTRING_INDEX(email, '@', 1), '.', '')) = ?", [$alphanumericName])
                     ->first();
 
                 if ($user) {
-                    Log::info('[AttendanceIntegration] User matched via email username fallback', [
+                    Log::info('[AttendanceIntegration] User matched via email username exact fallback', [
                         'player_id'     => $playerId,
                         'player_name'   => $playerName,
                         'matched_user'  => $user->name,
@@ -241,6 +322,23 @@ class AttendanceIntegrationService
         ]);
 
         return null;
+    }
+
+    private function normalizeStaffNameForMatch(string $name): string
+    {
+        $clean = trim(preg_replace('/^(rh\s*[-|–]?\s*|alta\s*[-|–]?\s*|roxwood\s*[-|–]?\s*|medic\s*[-|–]?\s*|ems\s*[-|–]?\s*|\[[^\]]+\]\s*|\bdr\.?\s*|\bdokter\b\s*)/iu', '', $name));
+        $clean = str_replace('_', ' ', $clean);
+        return trim(preg_replace('/\s+/', ' ', $clean));
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function tokenizeName(string $name): array
+    {
+        $lower = strtolower(preg_replace('/[^\p{L}\p{N}\s]/u', ' ', $name));
+        $parts = preg_split('/\s+/', trim($lower)) ?: [];
+        return array_values(array_filter($parts, fn ($p) => mb_strlen($p) >= 2));
     }
 
     /**
