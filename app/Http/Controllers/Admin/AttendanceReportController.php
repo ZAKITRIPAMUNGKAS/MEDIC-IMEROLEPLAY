@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Attendance;
 use App\Models\User;
 use App\Helpers\TimeHelper;
+use App\Services\AttendancePullService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -107,11 +108,21 @@ class AttendanceReportController extends Controller
         // Get all users for manual entry form
         $users = User::where('is_active', true)->orderBy('name')->get(['id', 'name']);
 
+        // Safe Discord pull configuration defaults (never expose bot_token to client)
+        $nowJkt = Carbon::now('Asia/Jakarta');
+        $discordPullConfig = [
+            'has_bot_token' => !empty(config('services.discord.bot_token')),
+            'channel_id'    => (string) (config('services.discord.duty_channel_id') ?? ''),
+            'default_from'  => $nowJkt->copy()->subWeek()->startOfWeek()->format('Y-m-d'),
+            'default_to'    => $nowJkt->copy()->subWeek()->endOfWeek()->format('Y-m-d'),
+        ];
+
         return view('admin.attendance-reports.index', compact(
             'attendances',
             'summary',
             'filters',
-            'users'
+            'users',
+            'discordPullConfig'
         ));
     }
 
@@ -792,6 +803,151 @@ class AttendanceReportController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Terjadi kesalahan: ' . $e->getMessage()
+            ], 500);
+        }
+    }
+
+    /**
+     * Pull / backfill historical attendance from Discord copied text, Discord Bot API, or JSON/CSV/TXT file.
+     */
+    public function pullHistoricalAttendance(Request $request, AttendancePullService $pullService)
+    {
+        $validated = $request->validate([
+            'mode'         => 'required|string|in:discord_paste,discord_bot,file_upload',
+            'date_from'    => 'required|date',
+            'date_to'      => 'required|date|after_or_equal:date_from',
+            'dry_run'      => 'nullable|boolean',
+            'ignore_leave' => 'nullable|boolean',
+            'raw_text'     => 'nullable|string|max:2097152',
+            'channel_id'   => 'nullable|string|max:30',
+            'bot_token'    => 'nullable|string|max:300',
+            'import_file'  => 'nullable|file|max:5120',
+        ], [
+            'mode.required'          => 'Pilih metode pemulihan absensi.',
+            'date_from.required'     => 'Tanggal mulai wajib diisi.',
+            'date_to.required'       => 'Tanggal selesai wajib diisi.',
+            'date_to.after_or_equal' => 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai.',
+            'import_file.max'        => 'Ukuran file maksimal 5 MB.',
+        ]);
+
+        $tz = AttendancePullService::TIMEZONE;
+        $from = Carbon::parse($validated['date_from'], $tz)->startOfDay();
+        $to = Carbon::parse($validated['date_to'], $tz)->endOfDay();
+
+        if ($from->diffInDays($to) > 62) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Rentang tanggal maksimal 60 hari dalam sekali penarikan agar proses tetap cepat dan aman.',
+            ], 422);
+        }
+
+        $mode = $validated['mode'];
+        $dryRun = $request->boolean('dry_run', false);
+        $ignoreLeave = $request->boolean('ignore_leave', false);
+
+        $options = [
+            'from'         => $from,
+            'to'           => $to,
+            'dry_run'      => $dryRun,
+            'ignore_leave' => $ignoreLeave,
+            'sample_limit' => 150,
+        ];
+
+        if ($mode === 'discord_paste') {
+            $rawText = trim((string) ($validated['raw_text'] ?? ''));
+            if ($rawText === '') {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Kotak teks log Discord masih kosong. Silakan copy-paste pesan log duty dari channel Discord terlebih dahulu.',
+                ], 422);
+            }
+            $options['source'] = 'discord_paste';
+            $options['raw_text'] = $rawText;
+        } elseif ($mode === 'discord_bot') {
+            $options['source'] = 'discord';
+            $channelId = trim((string) ($validated['channel_id'] ?? ''));
+            $botToken = trim((string) ($validated['bot_token'] ?? ''));
+            if ($channelId !== '') {
+                $options['channel_id'] = $channelId;
+            }
+            if ($botToken !== '') {
+                $options['bot_token'] = $botToken;
+            }
+        } elseif ($mode === 'file_upload') {
+            if (!$request->hasFile('import_file') || !$request->file('import_file')->isValid()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Silakan pilih file log/export (.json, .csv, atau .txt) terlebih dahulu.',
+                ], 422);
+            }
+            $file = $request->file('import_file');
+            $ext = strtolower((string) $file->getClientOriginalExtension());
+            if (!in_array($ext, ['json', 'csv', 'txt', 'log'], true)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Format file tidak didukung. Gunakan file .json, .csv, atau .txt.',
+                ], 422);
+            }
+            $options['source'] = 'file';
+            $options['file'] = $file->getRealPath();
+            $options['file_ext'] = $ext;
+        }
+
+        try {
+            $stats = $pullService->pull($options);
+
+            \Log::info('[AdminAttendancePull] Executed via web dashboard', [
+                'admin_id'        => auth()->id(),
+                'admin_name'      => auth()->user()?->name,
+                'mode'            => $mode,
+                'from'            => $stats['from'],
+                'to'              => $stats['to'],
+                'dry_run'         => $dryRun,
+                'fetched_raw'     => $stats['fetched_raw'],
+                'parsed_sessions' => $stats['parsed_sessions'],
+                'imported'        => $stats['imported'],
+                'updated'         => $stats['updated'],
+                'skipped_dup'     => $stats['skipped_dup'],
+                'unmapped'        => $stats['unmapped'],
+                'errors'          => $stats['errors'],
+            ]);
+
+            $actionSummary = $dryRun
+                ? sprintf(
+                    'Simulasi selesai: %d sesi terbaca (%d siap diimpor, %d update clock-out, %d duplikat dilewati, %d unmapped).',
+                    $stats['parsed_sessions'],
+                    $stats['imported'],
+                    $stats['updated'],
+                    $stats['skipped_dup'],
+                    $stats['unmapped']
+                )
+                : sprintf(
+                    'Pemulihan selesai: %d sesi baru berhasil diimpor, %d sesi diperbarui, %d duplikat dilewati.',
+                    $stats['imported'],
+                    $stats['updated'],
+                    $stats['skipped_dup']
+                );
+
+            return response()->json([
+                'success' => true,
+                'message' => $actionSummary,
+                'stats'   => $stats,
+            ]);
+        } catch (\RuntimeException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        } catch (\Throwable $e) {
+            \Log::error('[AdminAttendancePull] Unexpected error', [
+                'admin_id' => auth()->id(),
+                'mode'     => $mode,
+                'error'    => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal memproses data absensi: ' . $e->getMessage(),
             ], 500);
         }
     }

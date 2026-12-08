@@ -1,12 +1,25 @@
-# Panduan Tarik (Pull) Histori Absensi — `php artisan absensi:pull`
+# Panduan Tarik (Pull) Histori Absensi — Web Admin & `php artisan absensi:pull`
 
-Fitur ini digunakan untuk **memulihkan / menarik ulang riwayat absensi** (misalnya 7 hari ke belakang saat domain sedang renew / maintenance) dari server FiveM atau channel log Discord langsung ke database website **Medical Center IME**.
+Fitur ini digunakan untuk **memulihkan / menarik ulang riwayat absensi** (misalnya 7 hari ke belakang saat domain sedang renew / maintenance) dari channel log Discord, file export, atau server FiveM langsung ke database website **Medical Center IME**.
 
 Keamanan bawaan:
 - **Anti-duplikat (idempoten):** Aman dijalankan berkali-kali; sesi yang sudah ada di `absensi` / `attendances` (±60 detik) otomatis dilewati.
 - **Tidak mengganggu sesi aktif:** Tidak akan menutup sesi staff yang sedang on-duty hari ini dan tidak menimpa status online/offline live.
 - **Auto-split lintas hari:** Sesi yang melewati jam 00:00 otomatis dipecah per tanggal agar perhitungan jam kerja & payroll akurat.
-- **Mode simulasi (`--dry-run`):** Bisa cek pratinjau dulu sebelum menulis 1 baris pun ke database.
+- **Mode simulasi (`Dry-Run`):** Bisa cek pratinjau dulu sebelum menulis 1 baris pun ke database.
+
+---
+
+## 0. Cara Paling Mudah: Langsung dari Halaman Admin Website (Tanpa SSH / Terminal)
+
+1. Login ke website sebagai Admin / Staff dengan izin `manage_attendance_advanced`.
+2. Buka menu **Laporan Absensi** (`/admin/attendance-reports`).
+3. Klik tombol ungu **Pulihkan dari Discord** di pojok kanan atas:
+   - **Tab 1 — Copy-Paste Discord (Tanpa Bot, Paling Cepat):** Buka channel log duty EMS di Discord → sorot/blok chat minggu kemarin → `Ctrl+C` → tempel (`Ctrl+V`) ke kotak teks.
+   - **Tab 2 — Tarik Otomatis (Bot):** Masukkan `Discord Channel ID` dan `Discord Bot Token` untuk menarik ribuan histori chat secara otomatis via API Discord.
+   - **Tab 3 — Upload File Export:** Upload file `.json` / `.txt` / `.csv` dari DiscordChatExporter, export database FiveM, atau CSV Excel.
+4. Klik **Simulasi & Preview (Dry-Run)** untuk mengecek kecocokan akun staf & durasi duty, lalu klik **Simpan & Pulihkan Absensi**.
+5. *(Opsional)* Jika Payroll minggu kemarin sudah terlanjur di-generate sebelumnya, buka **Admin → Payroll → Regenerate Week** agar gaji minggu kemarin otomatis dihitung ulang.
 
 ---
 

@@ -916,11 +916,12 @@ class AttendanceIntegrationService
             $dutyDate = $cin->toDateString();
             if (!$ignoreLeave && LeaveRequest::isOnLeave($user->id, $dutyDate)) {
                 return [
-                    'status'  => 'skipped',
-                    'reason'  => 'on_leave',
-                    'mapped'  => true,
-                    'user_id' => $user->id,
-                    'message' => $user->name . ' sedang cuti pada ' . $dutyDate,
+                    'status'    => 'skipped',
+                    'reason'    => 'on_leave',
+                    'mapped'    => true,
+                    'user_id'   => $user->id,
+                    'user_name' => $user->name,
+                    'message'   => $user->name . ' sedang cuti pada ' . $dutyDate,
                 ];
             }
 
@@ -970,20 +971,22 @@ class AttendanceIntegrationService
                 }
 
                 return [
-                    'status'  => $updatedSomething ? 'updated' : 'skipped',
-                    'reason'  => $updatedSomething ? 'closed_open_session' : 'duplicate',
-                    'mapped'  => true,
-                    'user_id' => $user->id,
-                    'message' => $updatedSomething ? 'Sesi lama diperbarui dengan clock_out' : 'Sudah ada di attendances',
+                    'status'    => $updatedSomething ? 'updated' : 'skipped',
+                    'reason'    => $updatedSomething ? 'closed_open_session' : 'duplicate',
+                    'mapped'    => true,
+                    'user_id'   => $user->id,
+                    'user_name' => $user->name,
+                    'message'   => $updatedSomething ? 'Sesi lama diperbarui dengan clock_out' : 'Sudah ada di attendances',
                 ];
             }
 
             if ($dryRun) {
                 return [
-                    'status'  => 'imported',
-                    'mapped'  => true,
-                    'user_id' => $user->id,
-                    'message' => '[DRY-RUN] Akan diimpor untuk ' . $user->name,
+                    'status'    => 'imported',
+                    'mapped'    => true,
+                    'user_id'   => $user->id,
+                    'user_name' => $user->name,
+                    'message'   => '[DRY-RUN] Akan diimpor untuk ' . $user->name,
                 ];
             }
 
@@ -1035,10 +1038,11 @@ class AttendanceIntegrationService
             });
 
             return [
-                'status'  => 'imported',
-                'mapped'  => true,
-                'user_id' => $user->id,
-                'message' => 'Berhasil diimpor untuk ' . $user->name,
+                'status'    => 'imported',
+                'mapped'    => true,
+                'user_id'   => $user->id,
+                'user_name' => $user->name,
+                'message'   => 'Berhasil diimpor untuk ' . $user->name,
             ];
         } catch (\Throwable $e) {
             Log::error('[AttendancePull] Historical integration failed', [

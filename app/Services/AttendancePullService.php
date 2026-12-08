@@ -44,11 +44,14 @@ class AttendancePullService
             throw new RuntimeException('Tanggal akhir (--to) tidak boleh lebih awal dari tanggal mulai (--from).');
         }
 
+        $sampleLimit = max(15, min(200, (int) ($options['sample_limit'] ?? 15)));
+
         $rawRecords = match ($source) {
-            'api'     => $this->fetchFromApi($from, $to, $options),
-            'discord' => $this->fetchFromDiscord($from, $to, $options),
-            'file'    => $this->fetchFromFile($from, $to, $options),
-            default   => throw new RuntimeException("Sumber tidak dikenal: {$source}. Gunakan: api, discord, atau file."),
+            'api'                   => $this->fetchFromApi($from, $to, $options),
+            'discord'               => $this->fetchFromDiscord($from, $to, $options),
+            'discord_paste', 'text' => $this->fetchFromText((string) ($options['raw_text'] ?? ''), $from, $to),
+            'file'                  => $this->fetchFromFile($from, $to, $options),
+            default                 => throw new RuntimeException("Sumber tidak dikenal: {$source}. Gunakan: api, discord, discord_paste, atau file."),
         };
 
         $normalized = $this->normalizeAndPairRecords($rawRecords, $from, $to, $options['job'] ?? null);
@@ -71,9 +74,10 @@ class AttendancePullService
         ];
 
         $sourceLabel = match ($source) {
-            'discord' => 'discord_pull',
-            'file'    => 'file_pull',
-            default   => 'fivem_pull',
+            'discord'               => 'discord_pull',
+            'discord_paste', 'text' => 'discord_paste',
+            'file'                  => 'file_pull',
+            default                 => 'fivem_pull',
         };
 
         foreach ($normalized as $rec) {
@@ -116,14 +120,17 @@ class AttendancePullService
                 }
             }
 
-            if (count($stats['samples']) < 15) {
+            if (count($stats['samples']) < $sampleLimit) {
                 $stats['samples'][] = [
-                    'player_id'   => $rec['player_id'],
-                    'player_name' => $rec['player_name'],
-                    'clock_in'    => $rec['clock_in'],
-                    'clock_out'   => $rec['clock_out'] ?? '-',
-                    'duration'    => $rec['time_on_duty'] ?? '-',
-                    'result'      => strtoupper($status) . ($reason ? " ({$reason})" : ''),
+                    'player_id'    => $rec['player_id'],
+                    'player_name'  => $rec['player_name'],
+                    'matched_user' => $res['user_name'] ?? null,
+                    'clock_in'     => $rec['clock_in'],
+                    'clock_out'    => $rec['clock_out'] ?? '-',
+                    'duration'     => $rec['time_on_duty'] ?? '-',
+                    'status'       => $status,
+                    'reason'       => $reason,
+                    'result'       => strtoupper($status) . ($reason ? " ({$reason})" : ''),
                 ];
             }
         }
@@ -259,35 +266,61 @@ class AttendancePullService
         $botToken = trim((string) ($options['bot_token'] ?? config('services.discord.bot_token') ?? ''));
         $channelId = trim((string) ($options['channel_id'] ?? config('services.discord.duty_channel_id') ?? ''));
 
+        // Strip accidental "Bot " prefix if pasted with prefix
+        if (stripos($botToken, 'Bot ') === 0) {
+            $botToken = trim(substr($botToken, 4));
+        }
+
         if ($botToken === '') {
-            throw new RuntimeException('DISCORD_BOT_TOKEN belum diatur di .env (atau lewat --api-key).');
+            throw new RuntimeException('Token Bot Discord belum diisi. Masukkan Bot Token di form atau atur DISCORD_BOT_TOKEN di .env.');
         }
         if ($channelId === '' || !preg_match('/^\d{15,25}$/', $channelId)) {
-            throw new RuntimeException('DISCORD_DUTY_CHANNEL_ID tidak valid atau belum diatur (gunakan --channel=123456789012345678).');
+            throw new RuntimeException('Discord Channel ID tidak valid (harus 15-25 digit angka). Klik kanan channel log duty di Discord -> Copy Channel ID.');
         }
 
         $timeout = max(5, (int) config('services.fivem.duty_history_timeout', 30));
+        $maxPages = max(1, min(100, (int) ($options['max_pages'] ?? self::MAX_PAGES)));
         $records = [];
         $beforeId = null;
         $page = 0;
 
-        while ($page < self::MAX_PAGES) {
+        while ($page < $maxPages) {
             $page++;
             $query = ['limit' => 100];
             if ($beforeId) {
                 $query['before'] = $beforeId;
             }
 
-            $response = Http::timeout($timeout)
-                ->withHeaders([
-                    'Authorization' => 'Bot ' . $botToken,
-                    'Accept'        => 'application/json',
-                ])
-                ->get("https://discord.com/api/v10/channels/{$channelId}/messages", $query);
+            $response = null;
+            for ($attempt = 0; $attempt < 3; $attempt++) {
+                $response = Http::timeout($timeout)
+                    ->withHeaders([
+                        'Authorization' => 'Bot ' . $botToken,
+                        'Accept'        => 'application/json',
+                    ])
+                    ->get("https://discord.com/api/v10/channels/{$channelId}/messages", $query);
 
-            if (!$response->successful()) {
-                $bodyPreview = mb_substr(trim((string) $response->body()), 0, 250);
-                throw new RuntimeException("Gagal menarik pesan Discord (HTTP {$response->status()}): {$bodyPreview}");
+                if ($response->status() === 429 && $attempt < 2) {
+                    $retryAfter = (float) ($response->json('retry_after') ?? 1.0);
+                    usleep((int) min(3000000, max(250000, round($retryAfter * 1000000))));
+                    continue;
+                }
+                break;
+            }
+
+            if (!$response || !$response->successful()) {
+                $status = $response ? $response->status() : 0;
+                if ($status === 401) {
+                    throw new RuntimeException('Token Bot Discord tidak valid (HTTP 401). Pastikan memakai Bot Token dari Discord Developer Portal (bukan Webhook URL / Client Secret).');
+                }
+                if ($status === 403) {
+                    throw new RuntimeException('Bot Discord ditolak mengakses channel ini (HTTP 403). Pastikan Bot sudah di-invite ke server dan diberi izin "View Channel" serta "Read Message History" pada channel log duty.');
+                }
+                if ($status === 404) {
+                    throw new RuntimeException('Channel Discord tidak ditemukan (HTTP 404). Pastikan Channel ID benar dan Bot berada di server Discord yang sama.');
+                }
+                $bodyPreview = $response ? mb_substr(trim((string) $response->body()), 0, 250) : 'No response';
+                throw new RuntimeException("Gagal menarik pesan Discord (HTTP {$status}): {$bodyPreview}");
             }
 
             $messages = $response->json();
@@ -310,11 +343,11 @@ class AttendancePullService
                     $reachedOlderThanFrom = true;
                     continue;
                 }
-                if ($msgTime && $msgTime->gt($to->copy()->addHours(2))) {
+                if ($msgTime && $msgTime->gt($to->copy()->addHours(6))) {
                     continue;
                 }
 
-                $parsed = $this->parseDiscordMessage($msg, $msgTime);
+                $parsed = $this->parseDiscordMessage($msg, $msgTime, $from, $to);
                 if ($parsed) {
                     $records[] = $parsed;
                 }
@@ -329,13 +362,13 @@ class AttendancePullService
     }
 
     /**
-     * Read attendance history from a local JSON file export.
+     * Read attendance history from a local JSON, CSV, or TXT file export.
      */
     protected function fetchFromFile(Carbon $from, Carbon $to, array $options): array
     {
         $filePath = trim((string) ($options['file'] ?? ''));
         if ($filePath === '') {
-            throw new RuntimeException('Path file JSON belum diisi. Gunakan --file=storage/app/duty_export.json');
+            throw new RuntimeException('Path file belum diisi.');
         }
 
         if (!is_file($filePath)) {
@@ -343,17 +376,600 @@ class AttendancePullService
             if (is_file($relative)) {
                 $filePath = $relative;
             } else {
-                throw new RuntimeException("File JSON tidak ditemukan: {$filePath}");
+                throw new RuntimeException("File tidak ditemukan: {$filePath}");
             }
         }
 
-        $raw = file_get_contents($filePath);
-        $decoded = json_decode((string) $raw, true);
-        if (!is_array($decoded)) {
-            throw new RuntimeException("Isi file {$filePath} bukan JSON array/object yang valid.");
+        $raw = (string) file_get_contents($filePath);
+        $ext = strtolower(trim((string) ($options['file_ext'] ?? pathinfo($filePath, PATHINFO_EXTENSION))));
+
+        if ($ext === 'csv') {
+            return $this->parseCsvText($raw, $from, $to);
+        }
+
+        $trimmed = ltrim($raw, "\xEF\xBB\xBF \t\r\n");
+        if ($ext === 'json' || str_starts_with($trimmed, '{') || str_starts_with($trimmed, '[')) {
+            $decoded = json_decode($trimmed, true);
+            if (is_array($decoded)) {
+                return $this->extractFromDecodedJson($decoded, $from, $to);
+            }
+            if ($ext === 'json') {
+                throw new RuntimeException("Isi file {$filePath} bukan JSON array/object yang valid.");
+            }
+        }
+
+        // Fallback: treat as copied Discord text or CSV
+        return $this->fetchFromText($raw, $from, $to);
+    }
+
+    /**
+     * Parse pasted raw text (Discord copied chat logs, JSON, or CSV).
+     */
+    protected function fetchFromText(string $rawText, Carbon $from, Carbon $to): array
+    {
+        $trimmed = trim(ltrim($rawText, "\xEF\xBB\xBF"));
+        if ($trimmed === '') {
+            throw new RuntimeException('Teks log kosong. Silakan paste log duty dari channel Discord terlebih dahulu.');
+        }
+
+        // 1. Check if user pasted JSON directly (e.g. DiscordChatExporter JSON or FiveM JSON)
+        if (str_starts_with($trimmed, '{') || str_starts_with($trimmed, '[')) {
+            $decoded = json_decode($trimmed, true);
+            if (is_array($decoded)) {
+                return $this->extractFromDecodedJson($decoded, $from, $to);
+            }
+        }
+
+        // 2. Check if user pasted CSV table with header row
+        $firstLine = strtok($trimmed, "\r\n") ?: '';
+        if (
+            (str_contains($firstLine, ',') || str_contains($firstLine, ';') || str_contains($firstLine, "\t"))
+            && preg_match('/\b(player_id|citizen_id|citizenid|clock_in|clock_out|nama|masuk|keluar)\b/i', $firstLine)
+        ) {
+            $csvRows = $this->parseCsvText($trimmed, $from, $to);
+            if (!empty($csvRows)) {
+                return $csvRows;
+            }
+        }
+
+        // 3. Parse copied Discord chat / webhook embeds / single-line logs
+        return $this->parseDiscordCopiedText($trimmed, $from, $to);
+    }
+
+    /**
+     * Extract duty records from decoded JSON (supports both FiveM JSON and DiscordChatExporter JSON).
+     */
+    protected function extractFromDecodedJson(array $decoded, Carbon $from, Carbon $to): array
+    {
+        // DiscordChatExporter format: { "messages": [ { "timestamp": "...", "content": "...", "embeds": [...] } ] }
+        if (isset($decoded['messages']) && is_array($decoded['messages'])) {
+            $records = [];
+            foreach ($decoded['messages'] as $msg) {
+                if (!is_array($msg)) {
+                    continue;
+                }
+                $msgTime = !empty($msg['timestamp'])
+                    ? $this->parseTimestamp($msg['timestamp'], $from, $to)
+                    : null;
+                $parsed = $this->parseDiscordMessage($msg, $msgTime, $from, $to);
+                if ($parsed) {
+                    $records[] = $parsed;
+                }
+            }
+            return $records;
         }
 
         return $this->extractItemsArray($decoded);
+    }
+
+    /**
+     * Parse CSV content (comma, semicolon, or tab separated) into raw duty records.
+     */
+    protected function parseCsvText(string $csvText, Carbon $from, Carbon $to): array
+    {
+        $clean = ltrim($csvText, "\xEF\xBB\xBF");
+        $lines = preg_split('/\r\n|\r|\n/', trim($clean)) ?: [];
+        if (count($lines) < 2) {
+            return [];
+        }
+
+        // Detect delimiter from header line
+        $headerLine = $lines[0];
+        $delimiters = [',' => substr_count($headerLine, ','), ';' => substr_count($headerLine, ';'), "\t" => substr_count($headerLine, "\t")];
+        arsort($delimiters);
+        $delimiter = array_key_first($delimiters) ?: ',';
+
+        $headers = array_map(fn ($h) => strtolower(trim((string) $h, " \t\n\r\0\x0B\"'")), str_getcsv($headerLine, $delimiter));
+        $records = [];
+
+        for ($i = 1, $n = count($lines); $i < $n; $i++) {
+            $line = trim($lines[$i]);
+            if ($line === '') {
+                continue;
+            }
+            $cols = str_getcsv($line, $delimiter);
+            $row = [];
+            foreach ($headers as $idx => $key) {
+                if ($key !== '' && array_key_exists($idx, $cols)) {
+                    $row[$key] = trim((string) $cols[$idx]);
+                }
+            }
+            if (empty($row)) {
+                continue;
+            }
+
+            // Map common Indonesian / Excel CSV columns if standard keys aren't present
+            $dateCol = $this->firstNonEmpty($row, ['work_date', 'date', 'tanggal', 'tgl']);
+            $cinCol = $this->firstNonEmpty($row, ['clock_in', 'start_time', 'duty_start', 'masuk', 'jam_masuk', 'waktu_masuk', 'on_duty']);
+            $coutCol = $this->firstNonEmpty($row, ['clock_out', 'end_time', 'duty_end', 'keluar', 'jam_keluar', 'waktu_keluar', 'off_duty']);
+
+            if ($dateCol && $cinCol && preg_match('/^\d{1,2}:\d{2}(?::\d{2})?$/', (string) $cinCol)) {
+                $baseDate = $this->parseTimestamp($dateCol, $from, $to)?->toDateString() ?? $dateCol;
+                $cinFull = $baseDate . ' ' . $cinCol;
+                $coutFull = null;
+                if ($coutCol && preg_match('/^\d{1,2}:\d{2}(?::\d{2})?$/', (string) $coutCol)) {
+                    $cinCarbon = $this->parseTimestamp($cinFull, $from, $to);
+                    $coutCarbon = $this->parseTimestamp($baseDate . ' ' . $coutCol, $from, $to);
+                    if ($cinCarbon && $coutCarbon && $coutCarbon->lt($cinCarbon)) {
+                        $coutCarbon->addDay();
+                    }
+                    $coutFull = $coutCarbon ? $coutCarbon->toDateTimeString() : ($baseDate . ' ' . $coutCol);
+                }
+                $row['clock_in'] = $cinFull;
+                if ($coutFull) {
+                    $row['clock_out'] = $coutFull;
+                }
+            }
+
+            if (!isset($row['player_id'])) {
+                $pid = $this->firstNonEmpty($row, ['citizen_id', 'citizenid', 'staff_id', 'cid', 'identifier', 'id_medis', 'ssn']);
+                if ($pid !== null) {
+                    $row['player_id'] = $pid;
+                }
+            }
+            if (!isset($row['player_name'])) {
+                $pname = $this->firstNonEmpty($row, ['nama', 'nama_staf', 'nama_medis', 'petugas', 'staff_name', 'name', 'character_name']);
+                if ($pname !== null) {
+                    $row['player_name'] = $pname;
+                }
+            }
+            if (!isset($row['time_on_duty'])) {
+                $dur = $this->firstNonEmpty($row, ['durasi', 'duration', 'lama_duty', 'total_jam', 'total_waktu']);
+                if ($dur !== null) {
+                    $row['time_on_duty'] = $dur;
+                }
+            }
+
+            $records[] = $row;
+        }
+
+        return $records;
+    }
+
+    /**
+     * Parse raw text copied directly from a Discord channel (Desktop / Web client Ctrl+C).
+     */
+    public function parseDiscordCopiedText(string $rawText, Carbon $from, Carbon $to): array
+    {
+        $lines = preg_split('/\r\n|\r|\n/', $rawText) ?: [];
+
+        // Known standalone Discord embed field titles (when Discord copies label on line N and value on line N+1)
+        $knownLabels = [
+            'player'        => 'player_name',
+            'player name'   => 'player_name',
+            'nama'          => 'player_name',
+            'nama player'   => 'player_name',
+            'nama staf'     => 'player_name',
+            'nama medis'    => 'player_name',
+            'nama petugas'  => 'player_name',
+            'petugas'       => 'player_name',
+            'medis'         => 'player_name',
+            'medic'         => 'player_name',
+            'staff'         => 'player_name',
+            'character'     => 'player_name',
+            'character name'=> 'player_name',
+            'citizen id'    => 'player_id',
+            'citizen_id'    => 'player_id',
+            'citizenid'     => 'player_id',
+            'cid'           => 'player_id',
+            'player id'     => 'player_id',
+            'player_id'     => 'player_id',
+            'staff id'      => 'player_id',
+            'identifier'    => 'player_id',
+            'identitas'     => 'player_id',
+            'ssn'           => 'player_id',
+            'ktp'           => 'player_id',
+            'license'       => 'player_id',
+            'clock in'      => 'clock_in',
+            'clock_in'      => 'clock_in',
+            'on duty'       => 'clock_in',
+            'mulai'         => 'clock_in',
+            'mulai duty'    => 'clock_in',
+            'waktu masuk'   => 'clock_in',
+            'jam masuk'     => 'clock_in',
+            'masuk'         => 'clock_in',
+            'start'         => 'clock_in',
+            'start time'    => 'clock_in',
+            'clock out'     => 'clock_out',
+            'clock_out'     => 'clock_out',
+            'off duty'      => 'clock_out',
+            'selesai'       => 'clock_out',
+            'selesai duty'  => 'clock_out',
+            'waktu keluar'  => 'clock_out',
+            'jam keluar'    => 'clock_out',
+            'keluar'        => 'clock_out',
+            'end'           => 'clock_out',
+            'end time'      => 'clock_out',
+            'time on duty'  => 'time_on_duty',
+            'time_on_duty'  => 'time_on_duty',
+            'durasi'        => 'time_on_duty',
+            'durasi duty'   => 'time_on_duty',
+            'duration'      => 'time_on_duty',
+            'lama duty'     => 'time_on_duty',
+            'lama bertugas' => 'time_on_duty',
+            'waktu duty'    => 'time_on_duty',
+            'total waktu'   => 'time_on_duty',
+            'total jam'     => 'time_on_duty',
+            'total duty'    => 'time_on_duty',
+            'job'           => 'job',
+            'pekerjaan'     => 'job',
+            'divisi'        => 'job',
+            'department'    => 'job',
+            'status'        => 'status',
+            'action'        => 'status',
+            'tipe'          => 'status',
+            'aktivitas'     => 'status',
+        ];
+
+        $records = [];
+        $currentBlockLines = [];
+        $currentHeaderTime = null;
+        $currentHasPlayerName = false;
+        $currentHasPlayerId = false;
+
+        $flushBlock = function () use (&$currentBlockLines, &$currentHeaderTime, &$currentHasPlayerName, &$currentHasPlayerId, &$records, $knownLabels, $from, $to) {
+            if (empty($currentBlockLines)) {
+                return;
+            }
+            $parsed = $this->parseCopiedDiscordBlock($currentBlockLines, $currentHeaderTime, $knownLabels, $from, $to);
+            foreach ($parsed as $rec) {
+                $records[] = $rec;
+            }
+            $currentBlockLines = [];
+            $currentHasPlayerName = false;
+            $currentHasPlayerId = false;
+        };
+
+        $lineCount = count($lines);
+        for ($i = 0; $i < $lineCount; $i++) {
+            $rawLine = trim(str_replace(["\u{200B}", "\u{FEFF}"], '', $lines[$i]));
+            if ($rawLine === '' || in_array(strtolower($rawLine), ['app', 'bot', 'webhook', '(edited)', 'diedit'], true)) {
+                continue;
+            }
+
+            // Detect Discord header timestamp line:
+            // e.g. "EMS Duty APP — 02/12/2026 19:00" or " — 02/12/2026, 19:00" or "BotName — Kemarin pukul 21.30"
+            if (preg_match('/^(?:.{1,60}?\s+)?[—–-]\s*(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}.*|(?:\d{4}-\d{2}-\d{2}).*|(?:hari ini|kemarin|today|yesterday)\s+(?:pukul|at)\s+.+)$/iu', $rawLine, $hm)) {
+                $headerTs = $this->parseDiscordHeaderTimestamp(trim($hm[1]), $from, $to);
+                if ($headerTs) {
+                    $flushBlock();
+                    $currentHeaderTime = $headerTs;
+                    continue;
+                }
+            }
+
+            // Detect DiscordChatExporter TXT header: "[02/12/2026 19:00] BotName#0000"
+            if (preg_match('/^\[(\d{1,4}[\/\-\.]\d{1,2}[\/\-\.]\d{1,4}\s+\d{1,2}[:\.]\d{2}(?:[:\.]\d{2})?(?:\s*[AP]M)?)\]\s+(.+)$/iu', $rawLine, $xm)) {
+                $headerTs = $this->parseDiscordHeaderTimestamp(trim($xm[1]), $from, $to);
+                $rest = trim($xm[2]);
+                // Check if the rest of the line is already a single-line duty event!
+                $inline = $this->tryParseInlineDutySentence($rest, $headerTs, $from, $to);
+                if ($inline) {
+                    $flushBlock();
+                    $records[] = $inline;
+                    $currentHeaderTime = $headerTs;
+                    continue;
+                }
+                if ($headerTs) {
+                    $flushBlock();
+                    $currentHeaderTime = $headerTs;
+                    continue;
+                }
+            }
+
+            // Check if a new embed starts without a Discord message header (only when the SAME identity slot repeats)
+            $cleanLabelCandidate = strtolower(trim(preg_replace('/^[\W_]+|[\W_]+$/u', '', str_replace(['*', '`', ':'], '', $rawLine))));
+            $candidateSlot = $knownLabels[$cleanLabelCandidate] ?? null;
+            if (!$candidateSlot && preg_match('/^\s*([^:]{2,30})\s*:/u', str_replace(['*', '`'], '', $rawLine), $klm)) {
+                $kNorm = strtolower(trim($klm[1]));
+                $candidateSlot = $knownLabels[$kNorm] ?? null;
+            }
+
+            if (
+                ($candidateSlot === 'player_name' && $currentHasPlayerName)
+                || ($candidateSlot === 'player_id' && $currentHasPlayerId)
+            ) {
+                $blockText = strtolower(implode("\n", $currentBlockLines));
+                if (preg_match('/\b(clock|on\s+duty|off\s+duty|mulai|selesai|masuk|keluar|\d{1,2}:\d{2})\b/i', $blockText)) {
+                    $flushBlock();
+                }
+            }
+
+            if ($candidateSlot === 'player_name') {
+                $currentHasPlayerName = true;
+            } elseif ($candidateSlot === 'player_id') {
+                $currentHasPlayerId = true;
+            }
+
+            $currentBlockLines[] = $rawLine;
+        }
+
+        $flushBlock();
+
+        return $records;
+    }
+
+    /**
+     * Parse a single logical Discord message block from copied text.
+     */
+    protected function parseCopiedDiscordBlock(array $blockLines, ?Carbon $headerTime, array $knownLabels, Carbon $from, Carbon $to): array
+    {
+        $fields = [
+            'player_id'    => null,
+            'player_name'  => null,
+            'clock_in'     => null,
+            'clock_out'    => null,
+            'time_on_duty' => null,
+            'job'          => null,
+            'status'       => null,
+        ];
+
+        $inlineRecords = [];
+        $n = count($blockLines);
+
+        for ($i = 0; $i < $n; $i++) {
+            $line = trim(str_replace(['`', '**'], '', $blockLines[$i]));
+            $line = trim(preg_replace('/^\*+|\*+$/', '', $line));
+            if ($line === '') {
+                continue;
+            }
+
+            // 1. Check standalone 2-line embed label (Line i = Label, Line i+1 = Value)
+            $labelNorm = strtolower(trim(preg_replace('/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/u', '', $line)));
+            if (isset($knownLabels[$labelNorm]) && ($i + 1) < $n) {
+                $nextRaw = trim(str_replace(['`', '**'], '', $blockLines[$i + 1]));
+                $nextNorm = strtolower(trim(preg_replace('/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/u', '', $nextRaw)));
+                // Ensure next line is a value and not another label (exception: status value "On Duty" / "Off Duty" is also in knownLabels!)
+                $targetSlot = $knownLabels[$labelNorm];
+                $nextIsStatusValue = $targetSlot === 'status' && in_array($nextNorm, ['on duty', 'off duty', 'clock in', 'clock out', 'mulai duty', 'selesai duty'], true);
+                if ($nextRaw !== '' && (!isset($knownLabels[$nextNorm]) || $nextIsStatusValue)) {
+                    if (empty($fields[$targetSlot])) {
+                        $fields[$targetSlot] = $nextRaw;
+                    }
+                    $i++;
+                    continue;
+                }
+            }
+
+            // 2. Check "Key : Value" on single line (supports multiple pipe-separated pairs: "Nama: X | CID: Y | Clock In: ...")
+            $segments = str_contains($line, ' | ') ? explode(' | ', $line) : [$line];
+            $matchedKeyVal = false;
+            foreach ($segments as $seg) {
+                if (preg_match('/^\s*([^:]{2,35}?)\s*:\s*(.+)$/u', $seg, $km)) {
+                    $k = strtolower(trim(preg_replace('/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/u', '', $km[1])));
+                    $v = trim($km[2]);
+                    if ($v === '') {
+                        continue;
+                    }
+                    $slot = $knownLabels[$k] ?? $this->matchFieldSlotBySubstring($k);
+                    if ($slot !== null) {
+                        if (empty($fields[$slot])) {
+                            $fields[$slot] = $v;
+                        }
+                        $matchedKeyVal = true;
+                    }
+                }
+            }
+            if ($matchedKeyVal) {
+                continue;
+            }
+
+            // 3. Footer / inline Citizen ID detection e.g. "Footer • Citizen ID: U6ID7709 • 02/12/2026 21:30"
+            if (preg_match('/(?:citizen[\s_]?id|cid|identifier)\s*[:#]?\s*([A-Za-z0-9:_-]{5,30})/iu', $line, $cm)) {
+                if (empty($fields['player_id'])) {
+                    $fields['player_id'] = $cm[1];
+                }
+            }
+
+            // 4. Try single-line duty sentence (in case multiple 1-line logs were pasted under one timestamp)
+            $inline = $this->tryParseInlineDutySentence($line, $headerTime, $from, $to);
+            if ($inline) {
+                $inlineRecords[] = $inline;
+            }
+        }
+
+        // Determine action from block text & status field
+        $fullText = strtolower(str_replace(['`', '*'], '', implode("\n", $blockLines)));
+        $action = $this->detectDutyAction(($fields['status'] ?? '') . "\n" . $fullText);
+
+        // If structured fields found an identity, build the record!
+        if (!empty($fields['player_id']) || !empty($fields['player_name'])) {
+            $playerId = $fields['player_id'] ?: $fields['player_name'];
+            $playerName = $fields['player_name'] ?: $fields['player_id'];
+
+            // Extract embedded "(CID)" from player_name like "Zoel Lysander (U6ID7709)" if player_id wasn't separate
+            if ($fields['player_id'] === null && preg_match('/^(.+?)\s*[\(\[]((?:char\d+:|citizen:|license:)?[A-Za-z0-9_-]{5,24})[\)\]]$/u', (string) $playerName, $pm)) {
+                $playerName = trim($pm[1]);
+                $playerId = trim($pm[2]);
+            }
+
+            $cin = $this->normalizeFieldDateString($fields['clock_in'], $headerTime, $from, $to);
+            $cout = $this->normalizeFieldDateString($fields['clock_out'], $headerTime, $from, $to);
+
+            if (!$cin && !$cout && $headerTime) {
+                if ($action === 'clock_out') {
+                    $cout = $headerTime->toDateTimeString();
+                } else {
+                    $cin = $headerTime->toDateTimeString();
+                }
+            } elseif ($action === 'clock_out' && !$cout && $headerTime && !$cin) {
+                $cout = $headerTime->toDateTimeString();
+            }
+
+            if ($cin || $cout) {
+                return [[
+                    'player_id'    => $playerId,
+                    'player_name'  => $playerName,
+                    'action'       => $action,
+                    'clock_in'     => $cin,
+                    'clock_out'    => $cout,
+                    'time_on_duty' => $fields['time_on_duty'],
+                    'job'          => $fields['job'],
+                ]];
+            }
+        }
+
+        return $inlineRecords;
+    }
+
+    /**
+     * Match a key name to one of our canonical slots via substring matching.
+     */
+    protected function matchFieldSlotBySubstring(string $key): ?string
+    {
+        $map = [
+            'player_id'    => ['citizen id', 'citizen_id', 'citizenid', 'player id', 'player_id', 'staff id', 'cid', 'identifier', 'identitas', 'ssn', 'license'],
+            'player_name'  => ['player name', 'player_name', 'nama', 'petugas', 'staff', 'character', 'medic', 'medis', 'player', 'name'],
+            'clock_in'     => ['clock in', 'clock_in', 'waktu masuk', 'jam masuk', 'mulai', 'on duty', 'start', 'masuk'],
+            'clock_out'    => ['clock out', 'clock_out', 'waktu keluar', 'jam keluar', 'selesai', 'off duty', 'end', 'keluar'],
+            'time_on_duty' => ['time on duty', 'time_on_duty', 'durasi', 'duration', 'lama duty', 'lama bertugas', 'total waktu', 'waktu duty', 'total jam'],
+            'job'          => ['job', 'pekerjaan', 'divisi', 'department'],
+            'status'       => ['status', 'action', 'aktivitas', 'tipe'],
+        ];
+
+        foreach ($map as $slot => $needles) {
+            foreach ($needles as $needle) {
+                if (str_contains($key, $needle)) {
+                    return $slot;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Parse single-line webhook sentences such as:
+     * - "Zoel Lysander (U6ID7709) telah OFF DUTY setelah bertugas selama 02:30:00"
+     * - "[U6ID7709] Zoel Lysander - ON DUTY (2026-12-02 19:00:00)"
+     */
+    protected function tryParseInlineDutySentence(string $text, ?Carbon $fallbackTime, Carbon $from, Carbon $to): ?array
+    {
+        $clean = trim(str_replace(['`', '**'], '', $text));
+        $action = $this->detectDutyAction($clean);
+        if (!$action) {
+            return null;
+        }
+
+        $playerName = null;
+        $playerId = null;
+
+        // Pattern A: "Name (CID) ... on/off duty"
+        if (preg_match('/^([^\(\[\n:]{3,45}?)\s*[\(\[]((?:char\d+:|citizen:|license:)?[A-Za-z0-9_-]{5,25})[\)\]]\s*(?:[-–—:]|\btelah\b|\bsudah\b|\bis\b|\bmelakukan\b|\bmulai\b|\bselesai\b|\bon[\s_-]?duty\b|\boff[\s_-]?duty\b|\bclock)/iu', $clean, $m)) {
+            $playerName = trim($m[1], " \t-*•🟢🔴");
+            $playerId = trim($m[2]);
+        }
+        // Pattern B: "[CID] Name - ON/OFF DUTY"
+        elseif (preg_match('/^[\(\[]((?:char\d+:|citizen:|license:)?[A-Za-z0-9_-]{5,25})[\)\]]\s*([^\-\(\[\n:]{3,45}?)\s*(?:[-–—:]|\btelah\b|\bon[\s_-]?duty\b|\boff[\s_-]?duty\b|\bclock)/iu', $clean, $m)) {
+            $playerId = trim($m[1]);
+            $playerName = trim($m[2], " \t-*•🟢🔴");
+        }
+
+        if (!$playerId && !$playerName) {
+            return null;
+        }
+
+        $ts = null;
+        if (preg_match('/(\d{4}-\d{2}-\d{2}\s+\d{1,2}:\d{2}(?::\d{2})?|\d{1,2}\/\d{1,2}\/\d{4}\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?|<t:\d{9,12}(?::[a-zA-Z])?>)/iu', $clean, $tm)) {
+            $ts = $this->parseTimestamp($tm[1], $from, $to);
+        }
+        $ts = $ts ?? $fallbackTime;
+        if (!$ts) {
+            return null;
+        }
+
+        $duration = null;
+        if (preg_match('/(?:durasi|duration|selama|total(?:\s+waktu)?)\s*[:=-]?\s*(\d{1,2}:\d{2}:\d{2}|\d+\s*jam(?:\s*\d+\s*menit)?(?:\s*\d+\s*detik)?|\d+h\s*\d+m)/iu', $clean, $dm)) {
+            $duration = trim($dm[1]);
+        }
+
+        return [
+            'player_id'    => $playerId ?: $playerName,
+            'player_name'  => $playerName ?: $playerId,
+            'action'       => $action,
+            'clock_in'     => $action === 'clock_in' ? $ts->toDateTimeString() : null,
+            'clock_out'    => $action === 'clock_out' ? $ts->toDateTimeString() : null,
+            'time_on_duty' => $duration,
+            'job'          => null,
+        ];
+    }
+
+    protected function detectDutyAction(string $text): ?string
+    {
+        if (preg_match('/\b(clock[\s_-]?out|off[\s_-]?duty|selesai\s+duty|keluar\s+duty|akhir\s+duty|turun\s+duty)\b/iu', $text)) {
+            return 'clock_out';
+        }
+        if (preg_match('/\b(clock[\s_-]?in|on[\s_-]?duty|mulai\s+duty|masuk\s+duty|naik\s+duty)\b/iu', $text)) {
+            return 'clock_in';
+        }
+        return null;
+    }
+
+    /**
+     * Normalize a clock_in / clock_out field string (handles time-only "19:00:00" using message header date).
+     */
+    protected function normalizeFieldDateString(?string $raw, ?Carbon $headerTime, Carbon $from, Carbon $to): ?string
+    {
+        if ($raw === null || trim($raw) === '' || trim($raw) === '-') {
+            return null;
+        }
+        $str = trim($raw);
+
+        // Time-only value like "19:05" or "19:05:30" or "19.05" when headerTime provides the date
+        if ($headerTime && preg_match('/^(\d{1,2})[:\.](\d{2})(?:[:\.](\d{2}))?(?:\s*WIB)?$/iu', $str, $tm)) {
+            $sec = $tm[3] ?? '00';
+            $dt = $headerTime->copy()->setTime((int) $tm[1], (int) $tm[2], (int) $sec);
+            return $dt->toDateTimeString();
+        }
+
+        $parsed = $this->parseTimestamp($str, $from, $to);
+        return $parsed ? $parsed->toDateTimeString() : null;
+    }
+
+    /**
+     * Parse Discord message header timestamps like "02/12/2026 19:00", "12/02/2026, 7:00 PM", "Kemarin pukul 21.30".
+     */
+    protected function parseDiscordHeaderTimestamp(string $raw, Carbon $from, Carbon $to): ?Carbon
+    {
+        $str = trim(str_replace([',', 'WIB', 'WITA', 'WIT'], ' ', $raw));
+        $str = trim(preg_replace('/\s+/', ' ', $str));
+
+        if (preg_match('/^(hari ini|today|kemarin|yesterday)\s+(?:pukul|at)\s+(\d{1,2})[:\.](\d{2})(?:\s*([AP]M))?$/iu', $str, $rm)) {
+            $word = strtolower($rm[1]);
+            $base = in_array($word, ['kemarin', 'yesterday'], true)
+                ? Carbon::now(self::TIMEZONE)->subDay()
+                : Carbon::now(self::TIMEZONE);
+            $hour = (int) $rm[2];
+            $min = (int) $rm[3];
+            $ampm = strtoupper($rm[4] ?? '');
+            if ($ampm === 'PM' && $hour < 12) {
+                $hour += 12;
+            } elseif ($ampm === 'AM' && $hour === 12) {
+                $hour = 0;
+            }
+            return $base->setTime($hour, $min, 0);
+        }
+
+        return $this->parseTimestamp($str, $from, $to);
     }
 
     /**
@@ -382,8 +998,11 @@ class AttendancePullService
     /**
      * Parse a single Discord log message (embed fields or plain text) into a raw duty record.
      */
-    protected function parseDiscordMessage(array $msg, ?Carbon $msgTime): ?array
+    protected function parseDiscordMessage(array $msg, ?Carbon $msgTime, ?Carbon $refFrom = null, ?Carbon $refTo = null): ?array
     {
+        $from = $refFrom ?? Carbon::now(self::TIMEZONE)->subDays(30)->startOfDay();
+        $to = $refTo ?? Carbon::now(self::TIMEZONE)->endOfDay();
+
         $fields = [];
         $textBlocks = [];
 
@@ -395,6 +1014,9 @@ class AttendancePullService
             foreach ($msg['embeds'] as $embed) {
                 if (!is_array($embed)) {
                     continue;
+                }
+                if (!empty($embed['author']['name'])) {
+                    $textBlocks[] = (string) $embed['author']['name'];
                 }
                 if (!empty($embed['title'])) {
                     $textBlocks[] = (string) $embed['title'];
@@ -408,11 +1030,15 @@ class AttendancePullService
                             continue;
                         }
                         $k = strtolower(trim(strip_tags((string) ($field['name'] ?? ''))));
+                        $k = trim(preg_replace('/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/u', '', str_replace(['`', '**', '*'], '', $k)));
                         $v = trim(str_replace(['`', '**', '*'], '', (string) ($field['value'] ?? '')));
                         if ($k !== '' && $v !== '') {
                             $fields[$k] = $v;
                         }
                     }
+                }
+                if (!empty($embed['footer']['text'])) {
+                    $textBlocks[] = (string) $embed['footer']['text'];
                 }
             }
         }
@@ -420,13 +1046,16 @@ class AttendancePullService
         $combinedText = implode("\n", $textBlocks);
         $combinedClean = str_replace(['`', '**', '*'], '', $combinedText);
 
-        // Extract key: value lines from description/content
+        // Extract key: value lines from description/content/footer
         foreach (preg_split('/\r?\n/', $combinedClean) ?: [] as $line) {
-            if (preg_match('/^\s*([^:]{2,40})\s*:\s*(.+)$/', $line, $m)) {
-                $k = strtolower(trim($m[1]));
-                $v = trim($m[2]);
-                if (!isset($fields[$k]) && $v !== '') {
-                    $fields[$k] = $v;
+            $segments = str_contains($line, ' | ') ? explode(' | ', $line) : [$line];
+            foreach ($segments as $seg) {
+                if (preg_match('/^\s*([^:]{2,40})\s*:\s*(.+)$/u', $seg, $m)) {
+                    $k = strtolower(trim(preg_replace('/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/u', '', $m[1])));
+                    $v = trim($m[2]);
+                    if ($k !== '' && !isset($fields[$k]) && $v !== '') {
+                        $fields[$k] = $v;
+                    }
                 }
             }
         }
@@ -442,25 +1071,35 @@ class AttendancePullService
             return null;
         };
 
-        $playerId = $findField(['citizen id', 'citizen_id', 'citizenid', 'player id', 'player_id', 'staff id', 'cid', 'identifier', 'license']);
-        $playerName = $findField(['player name', 'player_name', 'nama', 'staff', 'character', 'player', 'medic', 'petugas', 'name']);
-        $clockIn = $findField(['clock in', 'clock_in', 'mulai', 'on duty', 'start', 'masuk']);
-        $clockOut = $findField(['clock out', 'clock_out', 'selesai', 'off duty', 'end', 'keluar']);
-        $duration = $findField(['time on duty', 'time_on_duty', 'durasi', 'duration', 'lama duty', 'total']);
+        $playerId = $findField(['citizen id', 'citizen_id', 'citizenid', 'player id', 'player_id', 'staff id', 'cid', 'identifier', 'identitas', 'ssn', 'license']);
+        $playerName = $findField(['player name', 'player_name', 'nama', 'staff', 'character', 'player', 'medic', 'medis', 'petugas', 'name']);
+        $rawClockIn = $findField(['clock in', 'clock_in', 'waktu masuk', 'jam masuk', 'mulai', 'on duty', 'start', 'masuk']);
+        $rawClockOut = $findField(['clock out', 'clock_out', 'waktu keluar', 'jam keluar', 'selesai', 'off duty', 'end', 'keluar']);
+        $duration = $findField(['time on duty', 'time_on_duty', 'durasi', 'duration', 'lama duty', 'lama bertugas', 'total waktu', 'waktu duty', 'total']);
         $job = $findField(['job', 'pekerjaan', 'divisi', 'department']);
+        $statusField = $findField(['status', 'action', 'aktivitas', 'tipe']);
 
-        // Detect action type from title/text
-        $lowerText = strtolower($combinedClean);
-        $action = null;
-        if (preg_match('/\b(clock[\s_-]?out|off[\s_-]?duty|selesai\s+duty|keluar\s+duty)\b/i', $lowerText)) {
-            $action = 'clock_out';
-        } elseif (preg_match('/\b(clock[\s_-]?in|on[\s_-]?duty|mulai\s+duty|masuk\s+duty)\b/i', $lowerText)) {
-            $action = 'clock_in';
+        $action = $this->detectDutyAction(($statusField ?? '') . "\n" . $combinedClean);
+
+        // Extract "(CID)" from playerName if playerId wasn't in a separate field
+        if (!$playerId && $playerName && preg_match('/^(.+?)\s*[\(\[]((?:char\d+:|citizen:|license:)?[A-Za-z0-9_-]{5,24})[\)\]]$/u', $playerName, $pm)) {
+            $playerName = trim($pm[1]);
+            $playerId = trim($pm[2]);
         }
 
+        // Fallback to inline sentence parser if embed/content didn't use key:value fields
         if (!$playerId && !$playerName) {
+            foreach (preg_split('/\r?\n/', $combinedClean) ?: [] as $line) {
+                $inline = $this->tryParseInlineDutySentence($line, $msgTime, $from, $to);
+                if ($inline) {
+                    return $inline;
+                }
+            }
             return null;
         }
+
+        $clockIn = $this->normalizeFieldDateString($rawClockIn, $msgTime, $from, $to);
+        $clockOut = $this->normalizeFieldDateString($rawClockOut, $msgTime, $from, $to);
 
         // Fill fallback timestamp from Discord message timestamp when single event log
         if (!$clockIn && !$clockOut && $msgTime) {
@@ -469,9 +1108,9 @@ class AttendancePullService
             } else {
                 $clockIn = $msgTime->toDateTimeString();
             }
-        } elseif ($action === 'clock_out' && !$clockOut && $msgTime) {
+        } elseif ($action === 'clock_out' && !$clockOut && $msgTime && !$clockIn) {
             $clockOut = $msgTime->toDateTimeString();
-        } elseif ($action === 'clock_in' && !$clockIn && $msgTime) {
+        } elseif ($action === 'clock_in' && !$clockIn && $msgTime && !$clockOut) {
             $clockIn = $msgTime->toDateTimeString();
         }
 
@@ -524,13 +1163,13 @@ class AttendancePullService
             $rawClockOut = $this->firstNonEmpty($item, ['clock_out', 'end_time', 'duty_end', 'out_time', 'ended_at', 'off_duty_at']);
             $rawDuration = $this->firstNonEmpty($item, ['time_on_duty', 'duration', 'duration_seconds', 'duration_sec', 'seconds', 'duty_seconds', 'minutes']);
 
-            $clockIn = $this->parseTimestamp($rawClockIn);
-            $clockOut = $this->parseTimestamp($rawClockOut);
+            $clockIn = $this->parseTimestamp($rawClockIn, $from, $to);
+            $clockOut = $this->parseTimestamp($rawClockOut, $from, $to);
             $durationSec = $this->parseDurationToSeconds($rawDuration, array_key_exists('minutes', $item) && $rawDuration === $item['minutes']);
 
             // If a single generic timestamp is provided with action
             if (!$clockIn && !$clockOut) {
-                $genericTs = $this->parseTimestamp($this->firstNonEmpty($item, ['timestamp', 'created_at', 'time', 'logged_at']));
+                $genericTs = $this->parseTimestamp($this->firstNonEmpty($item, ['timestamp', 'created_at', 'time', 'logged_at']), $from, $to);
                 if ($genericTs) {
                     if (in_array($action, ['clock_out', 'off_duty', 'offduty', 'end'], true)) {
                         $clockOut = $genericTs;
@@ -603,16 +1242,28 @@ class AttendancePullService
             }
 
             // Remaining unmatched clock_in inside range (still active / open session)
-            foreach ($activeByPlayer as $inEv) {
+            foreach ($activeByPlayer as $pKey => $inEv) {
                 $cin = $inEv['time'];
                 if ($cin->gte($from) && $cin->lte($to)) {
-                    $completedSessions[] = [
-                        'player_id'    => $inEv['player_id'],
-                        'player_name'  => $inEv['player_name'],
-                        'clock_in'     => $cin->toDateTimeString(),
-                        'clock_out'    => null,
-                        'time_on_duty' => null,
-                    ];
+                    $alreadyCovered = false;
+                    foreach ($completedSessions as $cs) {
+                        if (strtolower($cs['player_id']) === $pKey && !empty($cs['clock_out'])) {
+                            $csIn = Carbon::parse($cs['clock_in'], self::TIMEZONE);
+                            if (abs($csIn->diffInSeconds($cin, false)) <= 180) {
+                                $alreadyCovered = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (!$alreadyCovered) {
+                        $completedSessions[] = [
+                            'player_id'    => $inEv['player_id'],
+                            'player_name'  => $inEv['player_name'],
+                            'clock_in'     => $cin->toDateTimeString(),
+                            'clock_out'    => null,
+                            'time_on_duty' => null,
+                        ];
+                    }
                 }
             }
         }
@@ -632,7 +1283,7 @@ class AttendancePullService
         return null;
     }
 
-    protected function parseTimestamp(mixed $value): ?Carbon
+    protected function parseTimestamp(mixed $value, ?Carbon $refFrom = null, ?Carbon $refTo = null): ?Carbon
     {
         if ($value === null || $value === '') {
             return null;
@@ -655,6 +1306,55 @@ class AttendancePullService
             // Support Discord timestamp tag <t:1733456789:F>
             if (preg_match('/<t:(\d{9,12})(?::[a-zA-Z])?>/', $str, $m)) {
                 return Carbon::createFromTimestamp((int) $m[1], self::TIMEZONE);
+            }
+
+            // Clean timezone labels & Indonesian "pukul" separator
+            $str = trim(preg_replace('/\b(WIB|WITA|WIT)\b/iu', '', $str));
+            $str = preg_replace('/\bpukul\s+/iu', ' ', $str);
+            // Normalize time dots "19.30" or "19.30.15" after space into colons
+            $str = preg_replace('/(\s\d{1,2})\.(\d{2})(?:\.(\d{2}))?(?=\s*(?:[AP]M)?$)/iu', '$1:$2:$3', $str);
+            $str = rtrim($str, ': ');
+
+            // Smart DD/MM/YYYY vs MM/DD/YYYY disambiguation (including 2-digit year)
+            if (preg_match('/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4}|\d{2})(?:(?:\s+|,\s*)(.+))?$/u', $str, $dm)) {
+                $p1 = (int) $dm[1];
+                $p2 = (int) $dm[2];
+                $yr = (int) $dm[3];
+                if ($yr < 100) {
+                    $yr += 2000;
+                }
+                $timePart = trim($dm[4] ?? '00:00:00');
+                if ($timePart === '') {
+                    $timePart = '00:00:00';
+                }
+
+                $dmyValid = $p1 >= 1 && $p1 <= 31 && $p2 >= 1 && $p2 <= 12 && checkdate($p2, $p1, $yr);
+                $mdyValid = $p2 >= 1 && $p2 <= 31 && $p1 >= 1 && $p1 <= 12 && checkdate($p1, $p2, $yr);
+
+                if ($dmyValid && !$mdyValid) {
+                    $iso = sprintf('%04d-%02d-%02d %s', $yr, $p2, $p1, $timePart);
+                    return Carbon::parse($iso, self::TIMEZONE)->setTimezone(self::TIMEZONE);
+                }
+                if ($mdyValid && !$dmyValid) {
+                    $iso = sprintf('%04d-%02d-%02d %s', $yr, $p1, $p2, $timePart);
+                    return Carbon::parse($iso, self::TIMEZONE)->setTimezone(self::TIMEZONE);
+                }
+                if ($dmyValid && $mdyValid) {
+                    $dmy = Carbon::parse(sprintf('%04d-%02d-%02d %s', $yr, $p2, $p1, $timePart), self::TIMEZONE);
+                    $mdy = Carbon::parse(sprintf('%04d-%02d-%02d %s', $yr, $p1, $p2, $timePart), self::TIMEZONE);
+
+                    if ($refFrom && $refTo) {
+                        $winStart = $refFrom->copy()->subDay();
+                        $winEnd = $refTo->copy()->addDay();
+                        $dmyIn = $dmy->gte($winStart) && $dmy->lte($winEnd);
+                        $mdyIn = $mdy->gte($winStart) && $mdy->lte($winEnd);
+                        if ($mdyIn && !$dmyIn) {
+                            return $mdy;
+                        }
+                    }
+                    // Default to Indonesian DD/MM/YYYY format
+                    return $dmy;
+                }
             }
 
             return Carbon::parse($str, self::TIMEZONE)->setTimezone(self::TIMEZONE);

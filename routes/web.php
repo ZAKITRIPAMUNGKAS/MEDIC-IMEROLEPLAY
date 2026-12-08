@@ -340,6 +340,8 @@ Route::middleware(['auth', 'staff'])->prefix('admin')->name('admin.')->group(fun
         ->middleware('permission:force_checkout')->name('attendance-reports.force-checkout');
     Route::post('/attendance-reports/manual', [\App\Http\Controllers\Admin\AttendanceReportController::class, 'storeManualAttendance'])
         ->middleware('permission:manage_attendance_advanced')->name('attendance-reports.manual');
+    Route::post('/attendance-reports/pull', [\App\Http\Controllers\Admin\AttendanceReportController::class, 'pullHistoricalAttendance'])
+        ->middleware('permission:manage_attendance_advanced')->name('attendance-reports.pull');
     Route::put('/attendance-reports/{id}', [\App\Http\Controllers\Admin\AttendanceReportController::class, 'updateAttendance'])
         ->middleware('permission:manage_attendance_advanced')->name('attendance-reports.update');
     Route::delete('/attendance-reports/{id}', [\App\Http\Controllers\Admin\AttendanceReportController::class, 'deleteAttendance'])

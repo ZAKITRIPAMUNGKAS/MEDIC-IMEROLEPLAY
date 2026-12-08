@@ -27,8 +27,12 @@
                             <p class="text-xl sm:text-2xl font-bold text-white">{{ $attendances->count() }}</p>
                         </div>
                         @if(auth()->user()->hasPermission('manage_attendance_advanced'))
+                        <button type="button" onclick="openDiscordPullModal()"
+                            class="w-full sm:w-auto inline-flex items-center justify-center px-4 sm:px-5 py-3 bg-gradient-to-r from-indigo-500 to-violet-600 hover:from-indigo-600 hover:to-violet-700 text-white rounded-lg font-semibold transition-all duration-300 shadow-lg border border-indigo-300/40">
+                            <i class="fab fa-discord mr-2 text-lg"></i><span>Pulihkan dari Discord</span>
+                        </button>
                         <button onclick="openManualEntryModal()"
-                            class="w-full sm:w-auto inline-flex items-center justify-center px-4 sm:px-6 py-3 bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600 text-white rounded-lg font-semibold transition-all duration-300 shadow-lg mr-2">
+                            class="w-full sm:w-auto inline-flex items-center justify-center px-4 sm:px-6 py-3 bg-gradient-to-r from-blue-500 to-cyan-500 hover:from-blue-600 hover:to-cyan-600 text-white rounded-lg font-semibold transition-all duration-300 shadow-lg">
                             <i class="fas fa-plus mr-2"></i><span class="hidden xs:inline">Tambah Manual</span><span
                                 class="xs:hidden">Tambah</span>
                         </button>
@@ -993,6 +997,228 @@
         </div>
     </div>
 
+    @if(auth()->user()->hasPermission('manage_attendance_advanced'))
+    <!-- Discord / Historical Attendance Recovery Modal -->
+    <div id="discordPullModal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-[110] p-3 sm:p-6">
+        <div class="bg-gradient-to-br from-slate-900 via-sky-950 to-indigo-950 rounded-2xl shadow-2xl max-w-4xl w-full max-h-[92vh] flex flex-col border-2 border-indigo-400/50 text-white overflow-hidden">
+            <!-- Modal Header -->
+            <div class="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-indigo-400/30 bg-indigo-950/60">
+                <div class="flex items-center gap-3">
+                    <div class="w-11 h-11 rounded-xl bg-indigo-500/30 border border-indigo-400/40 flex items-center justify-center">
+                        <i class="fab fa-discord text-2xl text-indigo-300"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-lg sm:text-xl font-bold text-white">Pulihkan Riwayat Absensi (Discord / Backfill)</h3>
+                        <p class="text-xs sm:text-sm text-indigo-200">Tarik ulang jam duty yang tidak tercatat saat domain/web sedang maintenance (aman & anti-duplikat)</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeDiscordPullModal()" class="w-9 h-9 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-gray-300 hover:text-white transition">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+
+            <!-- Modal Body (Scrollable) -->
+            <div class="p-5 sm:p-6 overflow-y-auto space-y-5 flex-1">
+                <!-- Date Range + Quick Presets -->
+                <div class="bg-white/5 border border-sky-400/30 rounded-xl p-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                        <label class="text-sm font-semibold text-sky-200">
+                            <i class="fas fa-calendar-alt mr-1.5 text-sky-400"></i>1. Pilih Periode Absensi yang Ingin Dipulihkan
+                        </label>
+                        <div class="flex flex-wrap gap-1.5">
+                            <button type="button" onclick="setPullDatePreset('last_week')" class="px-2.5 py-1 text-xs font-semibold rounded-md bg-indigo-500/30 hover:bg-indigo-500/50 border border-indigo-400/40 text-indigo-100 transition">
+                                Minggu Kemarin
+                            </button>
+                            <button type="button" onclick="setPullDatePreset('last_7')" class="px-2.5 py-1 text-xs font-semibold rounded-md bg-sky-500/20 hover:bg-sky-500/40 border border-sky-400/30 text-sky-100 transition">
+                                7 Hari Terakhir
+                            </button>
+                            <button type="button" onclick="setPullDatePreset('last_14')" class="px-2.5 py-1 text-xs font-semibold rounded-md bg-sky-500/20 hover:bg-sky-500/40 border border-sky-400/30 text-sky-100 transition">
+                                14 Hari Terakhir
+                            </button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs text-gray-300 mb-1">Dari Tanggal</label>
+                            <input type="date" id="pull_date_from" value="{{ $discordPullConfig['default_from'] ?? now()->subWeek()->startOfWeek()->format('Y-m-d') }}"
+                                class="w-full bg-slate-900/80 text-white border border-sky-400/40 rounded-lg px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-indigo-400">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-300 mb-1">Sampai Tanggal</label>
+                            <input type="date" id="pull_date_to" value="{{ $discordPullConfig['default_to'] ?? now()->subWeek()->endOfWeek()->format('Y-m-d') }}"
+                                class="w-full bg-slate-900/80 text-white border border-sky-400/40 rounded-lg px-3.5 py-2.5 text-sm focus:ring-2 focus:ring-indigo-400">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Source Mode Tabs -->
+                <div>
+                    <label class="block text-sm font-semibold text-sky-200 mb-2.5">
+                        <i class="fas fa-database mr-1.5 text-indigo-400"></i>2. Pilih Cara Ambil Data dari Discord
+                    </label>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <button type="button" id="pullTabBtn-discord_paste" onclick="switchDiscordPullMode('discord_paste')"
+                            class="pull-mode-btn px-3.5 py-3 rounded-xl border-2 border-indigo-400 bg-indigo-500/30 text-left transition">
+                            <div class="font-bold text-sm text-white"><i class="fas fa-paste mr-1.5 text-indigo-300"></i>Copy-Paste Discord</div>
+                            <div class="text-xs text-indigo-200 mt-0.5">Tanpa Bot (Paling Cepat)</div>
+                        </button>
+                        <button type="button" id="pullTabBtn-discord_bot" onclick="switchDiscordPullMode('discord_bot')"
+                            class="pull-mode-btn px-3.5 py-3 rounded-xl border-2 border-white/15 bg-white/5 hover:bg-white/10 text-left transition">
+                            <div class="font-bold text-sm text-white"><i class="fab fa-discord mr-1.5 text-sky-300"></i>Tarik Otomatis (Bot)</div>
+                            <div class="text-xs text-gray-300 mt-0.5">Ribuan chat via Channel ID</div>
+                        </button>
+                        <button type="button" id="pullTabBtn-file_upload" onclick="switchDiscordPullMode('file_upload')"
+                            class="pull-mode-btn px-3.5 py-3 rounded-xl border-2 border-white/15 bg-white/5 hover:bg-white/10 text-left transition">
+                            <div class="font-bold text-sm text-white"><i class="fas fa-file-upload mr-1.5 text-emerald-300"></i>Upload File Export</div>
+                            <div class="text-xs text-gray-300 mt-0.5">File .JSON, .CSV, atau .TXT</div>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Mode Panel 1: Copy-Paste Discord -->
+                <div id="pullPanel-discord_paste" class="pull-mode-panel space-y-2">
+                    <div class="bg-indigo-500/15 border border-indigo-400/30 rounded-lg p-3 text-xs text-indigo-100 leading-relaxed">
+                        <strong>Cara pakai (30 detik, tanpa perlu buat Bot Discord):</strong>
+                        Buka channel <em>Log Duty EMS</em> di Discord → blok/sorot pesan minggu kemarin → tekan <strong>Ctrl+C</strong> → tempel (<strong>Ctrl+V</strong>) di kotak bawah ini. Sistem otomatis membaca embed Clock-In/Out, Citizen ID, Nama Medis, dan memasangkan jam masuk & keluarnya.
+                    </div>
+                    <textarea id="pull_raw_text" rows="7"
+                        placeholder="Paste (Ctrl+V) hasil copy chat log duty dari channel Discord di sini..."
+                        class="w-full bg-slate-950/80 text-gray-100 border border-indigo-400/40 rounded-xl p-3.5 text-xs sm:text-sm font-mono focus:ring-2 focus:ring-indigo-400 placeholder-gray-500"></textarea>
+                </div>
+
+                <!-- Mode Panel 2: Discord Bot API -->
+                <div id="pullPanel-discord_bot" class="pull-mode-panel hidden space-y-3">
+                    <div class="bg-sky-500/15 border border-sky-400/30 rounded-lg p-3 text-xs text-sky-100 leading-relaxed">
+                        <strong>Tarik otomatis ribuan pesan langsung dari API Discord:</strong>
+                        Pastikan Bot Discord sudah masuk ke server EMS dan diberi izin <strong>View Channel</strong> + <strong>Read Message History</strong> di channel log duty.
+                        @if(!empty($discordPullConfig['has_bot_token']))
+                            <span class="inline-block mt-1 px-2 py-0.5 rounded bg-emerald-500/30 border border-emerald-400/40 text-emerald-200 font-semibold">
+                                <i class="fas fa-check-circle mr-1"></i>Bot Token sudah tersimpan di Server (.env) — boleh dikosongkan
+                            </span>
+                        @endif
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs text-gray-300 mb-1">Discord Channel ID (Channel Log Duty)</label>
+                            <input type="text" id="pull_channel_id" value="{{ $discordPullConfig['channel_id'] ?? '' }}"
+                                placeholder="Contoh: 123456789012345678"
+                                class="w-full bg-slate-950/80 text-white border border-sky-400/40 rounded-lg px-3.5 py-2.5 text-sm font-mono focus:ring-2 focus:ring-indigo-400">
+                            <p class="text-[11px] text-gray-400 mt-1">Klik kanan channel log duty di Discord → <em>Copy Channel ID</em></p>
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-300 mb-1">
+                                Discord Bot Token
+                                @if(!empty($discordPullConfig['has_bot_token']))
+                                    <span class="text-emerald-300">(Opsional — sudah ada di .env)</span>
+                                @endif
+                            </label>
+                            <input type="password" id="pull_bot_token" autocomplete="off"
+                                placeholder="{{ !empty($discordPullConfig['has_bot_token']) ? '•••••••••••••••• (Pakai token server)' : 'Paste Bot Token dari Discord Developer Portal' }}"
+                                class="w-full bg-slate-950/80 text-white border border-sky-400/40 rounded-lg px-3.5 py-2.5 text-sm font-mono focus:ring-2 focus:ring-indigo-400">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Mode Panel 3: File Upload -->
+                <div id="pullPanel-file_upload" class="pull-mode-panel hidden space-y-2">
+                    <div class="bg-emerald-500/15 border border-emerald-400/30 rounded-lg p-3 text-xs text-emerald-100 leading-relaxed">
+                        Mendukung file hasil export <strong>DiscordChatExporter</strong> (<code>.json</code> / <code>.txt</code> / <code>.csv</code>), export database FiveM <code>mi-bossmenu</code> (<code>.json</code> / <code>.csv</code>), maupun rekapan Excel CSV (kolom <code>citizen_id, nama, clock_in, clock_out</code>).
+                    </div>
+                    <input type="file" id="pull_import_file" accept=".json,.csv,.txt,.log"
+                        class="w-full bg-slate-950/80 text-gray-200 border border-emerald-400/40 rounded-xl p-3 text-sm file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-emerald-500/30 file:text-emerald-100 hover:file:bg-emerald-500/50">
+                </div>
+
+                <!-- Options -->
+                <div class="flex items-center gap-2 pt-1">
+                    <input type="checkbox" id="pull_ignore_leave" class="w-4 h-4 rounded border-sky-400/50 bg-slate-900 text-indigo-500 focus:ring-indigo-400">
+                    <label for="pull_ignore_leave" class="text-xs sm:text-sm text-gray-300 cursor-pointer">
+                        Tetap impor jam kerja walaupun staf tercatat sedang cuti pada tanggal tersebut
+                    </label>
+                </div>
+
+                <!-- Error Banner -->
+                <div id="pullErrorBox" class="hidden bg-red-500/20 border border-red-400/50 rounded-xl p-3.5 text-sm text-red-200"></div>
+
+                <!-- Results & Preview Box -->
+                <div id="pullResultBox" class="hidden space-y-4 bg-slate-950/70 border border-indigo-400/40 rounded-xl p-4">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div id="pullResultHeadline" class="font-bold text-sm sm:text-base text-white"></div>
+                        <span id="pullResultModeBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold"></span>
+                    </div>
+
+                    <!-- Metrics Grid -->
+                    <div class="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-center">
+                        <div class="bg-white/5 rounded-lg p-2.5 border border-white/10">
+                            <div class="text-[11px] text-gray-400">Sesi Terbaca</div>
+                            <div id="pullStatParsed" class="text-lg font-bold text-white">0</div>
+                        </div>
+                        <div class="bg-emerald-500/15 rounded-lg p-2.5 border border-emerald-400/30">
+                            <div id="pullStatImportedLabel" class="text-[11px] text-emerald-200">Siap Diimpor</div>
+                            <div id="pullStatImported" class="text-lg font-bold text-emerald-300">0</div>
+                        </div>
+                        <div class="bg-sky-500/15 rounded-lg p-2.5 border border-sky-400/30">
+                            <div class="text-[11px] text-sky-200">Update Clock-Out</div>
+                            <div id="pullStatUpdated" class="text-lg font-bold text-sky-300">0</div>
+                        </div>
+                        <div class="bg-slate-500/20 rounded-lg p-2.5 border border-slate-400/30">
+                            <div class="text-[11px] text-gray-300">Duplikat (Aman)</div>
+                            <div id="pullStatSkipped" class="text-lg font-bold text-gray-200">0</div>
+                        </div>
+                        <div class="bg-amber-500/15 rounded-lg p-2.5 border border-amber-400/30 col-span-2 sm:col-span-1">
+                            <div class="text-[11px] text-amber-200">Unmapped Profil</div>
+                            <div id="pullStatUnmapped" class="text-lg font-bold text-amber-300">0</div>
+                        </div>
+                    </div>
+
+                    <!-- Payroll Regenerate Tip -->
+                    <div id="pullPayrollTip" class="hidden bg-emerald-500/15 border border-emerald-400/40 rounded-lg p-3 text-xs text-emerald-100">
+                        <i class="fas fa-check-circle mr-1.5 text-emerald-300"></i>
+                        <strong>Berhasil masuk ke database!</strong> Jika Payroll minggu kemarin sudah terlanjur di-generate sebelumnya, silakan buka menu <strong>Admin → Payroll → Regenerate Week</strong> agar gaji minggu kemarin ikut terhitung otomatis.
+                    </div>
+
+                    <!-- Preview Table -->
+                    <div id="pullSamplesWrap" class="hidden">
+                        <div class="text-xs font-semibold text-sky-200 mb-2">Daftar Sesi Terdeteksi:</div>
+                        <div class="max-h-60 overflow-y-auto rounded-lg border border-white/10">
+                            <table class="w-full text-xs text-left">
+                                <thead class="bg-slate-900/95 text-gray-300 sticky top-0">
+                                    <tr>
+                                        <th class="px-3 py-2">Nama Log / CID</th>
+                                        <th class="px-3 py-2">Akun Web</th>
+                                        <th class="px-3 py-2">Clock In</th>
+                                        <th class="px-3 py-2">Clock Out</th>
+                                        <th class="px-3 py-2">Durasi</th>
+                                        <th class="px-3 py-2">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="pullSamplesBody" class="divide-y divide-white/10 text-gray-200"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Modal Footer -->
+            <div class="px-5 sm:px-6 py-4 border-t border-indigo-400/30 bg-slate-950/80 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                <button type="button" onclick="closeDiscordPullModal()"
+                    class="px-4 py-2.5 bg-white/10 hover:bg-white/20 text-gray-200 rounded-lg text-sm font-semibold border border-white/15 transition">
+                    Tutup
+                </button>
+                <div class="flex flex-col sm:flex-row gap-2.5">
+                    <button type="button" id="btnPullDryRun" onclick="submitDiscordPull(true)"
+                        class="inline-flex items-center justify-center px-4 py-2.5 bg-sky-500/25 hover:bg-sky-500/40 text-sky-100 rounded-lg text-sm font-semibold border border-sky-400/50 transition">
+                        <i class="fas fa-search mr-2"></i>Simulasi & Preview (Dry-Run)
+                    </button>
+                    <button type="button" id="btnPullExecute" onclick="submitDiscordPull(false)"
+                        class="inline-flex items-center justify-center px-5 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white rounded-lg text-sm font-bold shadow-lg transition">
+                        <i class="fas fa-cloud-download-alt mr-2"></i>Simpan & Pulihkan Absensi
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+    @endif
+
     <!-- Toast Notification Container -->
     <div id="toastContainer" class="fixed top-32 left-0 right-0 z-[100000] flex flex-col items-center gap-3 pointer-events-none"></div>
 
@@ -1657,6 +1883,230 @@
     if (document.getElementById('autoRefreshBar')) {
         updateRefreshCountdown(); // Initialize immediately
         autoRefreshTimer = setInterval(updateRefreshCountdown, 1000);
+    }
+
+    // ===== Discord / Historical Attendance Recovery Modal JS =====
+    let currentDiscordPullMode = 'discord_paste';
+
+    function openDiscordPullModal() {
+        const modal = document.getElementById('discordPullModal');
+        if (!modal) return;
+        modal.classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
+    }
+
+    function closeDiscordPullModal() {
+        const modal = document.getElementById('discordPullModal');
+        if (!modal) return;
+        modal.classList.add('hidden');
+        document.body.style.overflow = 'auto';
+    }
+
+    function switchDiscordPullMode(mode) {
+        currentDiscordPullMode = mode;
+        document.querySelectorAll('.pull-mode-panel').forEach(el => el.classList.add('hidden'));
+        const activePanel = document.getElementById('pullPanel-' + mode);
+        if (activePanel) activePanel.classList.remove('hidden');
+
+        document.querySelectorAll('.pull-mode-btn').forEach(btn => {
+            btn.classList.remove('border-indigo-400', 'bg-indigo-500/30');
+            btn.classList.add('border-white/15', 'bg-white/5');
+        });
+        const activeBtn = document.getElementById('pullTabBtn-' + mode);
+        if (activeBtn) {
+            activeBtn.classList.remove('border-white/15', 'bg-white/5');
+            activeBtn.classList.add('border-indigo-400', 'bg-indigo-500/30');
+        }
+    }
+
+    function formatLocalYmd(d) {
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+    }
+
+    function setPullDatePreset(preset) {
+        const now = new Date();
+        let start = new Date(now);
+        let end = new Date(now);
+
+        if (preset === 'last_week') {
+            const dayOfWeek = now.getDay(); // 0=Sun, 1=Mon...
+            const diffToThisMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
+            const thisMonday = new Date(now);
+            thisMonday.setDate(now.getDate() - diffToThisMonday);
+            start = new Date(thisMonday);
+            start.setDate(thisMonday.getDate() - 7);
+            end = new Date(start);
+            end.setDate(start.getDate() + 6);
+        } else if (preset === 'last_7') {
+            start.setDate(now.getDate() - 7);
+        } else if (preset === 'last_14') {
+            start.setDate(now.getDate() - 14);
+        }
+
+        document.getElementById('pull_date_from').value = formatLocalYmd(start);
+        document.getElementById('pull_date_to').value = formatLocalYmd(end);
+    }
+
+    function escapePullHtml(str) {
+        return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    async function submitDiscordPull(dryRun) {
+        const errBox = document.getElementById('pullErrorBox');
+        const resBox = document.getElementById('pullResultBox');
+        const payrollTip = document.getElementById('pullPayrollTip');
+        const btnDry = document.getElementById('btnPullDryRun');
+        const btnExec = document.getElementById('btnPullExecute');
+
+        errBox.classList.add('hidden');
+        payrollTip.classList.add('hidden');
+
+        const dateFrom = document.getElementById('pull_date_from').value;
+        const dateTo = document.getElementById('pull_date_to').value;
+        const ignoreLeave = document.getElementById('pull_ignore_leave').checked ? '1' : '0';
+
+        const fd = new FormData();
+        fd.append('mode', currentDiscordPullMode);
+        fd.append('date_from', dateFrom);
+        fd.append('date_to', dateTo);
+        fd.append('dry_run', dryRun ? '1' : '0');
+        fd.append('ignore_leave', ignoreLeave);
+
+        if (currentDiscordPullMode === 'discord_paste') {
+            fd.append('raw_text', document.getElementById('pull_raw_text').value);
+        } else if (currentDiscordPullMode === 'discord_bot') {
+            fd.append('channel_id', document.getElementById('pull_channel_id').value.trim());
+            fd.append('bot_token', document.getElementById('pull_bot_token').value.trim());
+        } else if (currentDiscordPullMode === 'file_upload') {
+            const fileInput = document.getElementById('pull_import_file');
+            if (fileInput.files && fileInput.files[0]) {
+                fd.append('import_file', fileInput.files[0]);
+            }
+        }
+
+        const origDry = btnDry.innerHTML;
+        const origExec = btnExec.innerHTML;
+        btnDry.disabled = true;
+        btnExec.disabled = true;
+        if (dryRun) {
+            btnDry.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Memindai Log...';
+        } else {
+            btnExec.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Menyimpan Absensi...';
+        }
+
+        try {
+            const response = await fetch('{{ route("admin.attendance-reports.pull") }}', {
+                method: 'POST',
+                headers: {
+                    'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content || '{{ csrf_token() }}',
+                    'Accept': 'application/json'
+                },
+                body: fd
+            });
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+                let msg = result.message || 'Gagal memproses pemulihan absensi.';
+                if (result.errors) {
+                    const firstErr = Object.values(result.errors)[0];
+                    if (Array.isArray(firstErr) && firstErr[0]) msg = firstErr[0];
+                }
+                throw new Error(msg);
+            }
+
+            const st = result.stats || {};
+            resBox.classList.remove('hidden');
+            document.getElementById('pullResultHeadline').textContent = result.message;
+
+            const badge = document.getElementById('pullResultModeBadge');
+            if (dryRun) {
+                badge.textContent = 'SIMULASI (DRY-RUN) — BELUM DISIMPAN';
+                badge.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-500/30 text-sky-200 border border-sky-400/40';
+                document.getElementById('pullStatImportedLabel').textContent = 'Siap Diimpor';
+            } else {
+                badge.textContent = 'TERSIMPAN DI DATABASE';
+                badge.className = 'inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/30 text-emerald-200 border border-emerald-400/40';
+                document.getElementById('pullStatImportedLabel').textContent = 'Berhasil Diimpor';
+            }
+
+            document.getElementById('pullStatParsed').textContent = st.parsed_sessions ?? 0;
+            document.getElementById('pullStatImported').textContent = st.imported ?? 0;
+            document.getElementById('pullStatUpdated').textContent = st.updated ?? 0;
+            document.getElementById('pullStatSkipped').textContent = st.skipped_dup ?? 0;
+            document.getElementById('pullStatUnmapped').textContent = st.unmapped ?? 0;
+
+            const samples = Array.isArray(st.samples) ? st.samples : [];
+            const samplesWrap = document.getElementById('pullSamplesWrap');
+            const tbody = document.getElementById('pullSamplesBody');
+
+            if (samples.length > 0) {
+                samplesWrap.classList.remove('hidden');
+                tbody.innerHTML = samples.map(row => {
+                    let statusBadge = `<span class="px-2 py-0.5 rounded bg-slate-600/50 text-gray-200">${escapePullHtml(row.result)}</span>`;
+                    if (row.status === 'imported') {
+                        statusBadge = `<span class="px-2 py-0.5 rounded bg-emerald-500/30 text-emerald-200 font-semibold">${dryRun ? 'SIAP IMPOR' : 'DIIMPOR'}</span>`;
+                    } else if (row.status === 'updated') {
+                        statusBadge = `<span class="px-2 py-0.5 rounded bg-sky-500/30 text-sky-200 font-semibold">UPDATE OUT</span>`;
+                    } else if (row.status === 'unmapped') {
+                        statusBadge = `<span class="px-2 py-0.5 rounded bg-amber-500/30 text-amber-200 font-semibold">UNMAPPED</span>`;
+                    } else if (row.status === 'skipped') {
+                        statusBadge = `<span class="px-2 py-0.5 rounded bg-slate-500/30 text-gray-300">${row.reason === 'on_leave' ? 'CUTI' : 'SUDAH ADA'}</span>`;
+                    }
+
+                    const matchedCell = row.matched_user
+                        ? `<span class="text-emerald-300 font-medium">${escapePullHtml(row.matched_user)}</span>`
+                        : `<span class="text-amber-300 italic">Belum cocok CID</span>`;
+
+                    return `<tr class="hover:bg-white/5">
+                        <td class="px-3 py-2">
+                            <div class="font-semibold text-white">${escapePullHtml(row.player_name)}</div>
+                            <div class="text-[11px] text-gray-400 font-mono">${escapePullHtml(row.player_id)}</div>
+                        </td>
+                        <td class="px-3 py-2">${matchedCell}</td>
+                        <td class="px-3 py-2 font-mono text-[11px]">${escapePullHtml(row.clock_in)}</td>
+                        <td class="px-3 py-2 font-mono text-[11px]">${escapePullHtml(row.clock_out)}</td>
+                        <td class="px-3 py-2 font-mono font-semibold text-sky-200">${escapePullHtml(row.duration)}</td>
+                        <td class="px-3 py-2">${statusBadge}</td>
+                    </tr>`;
+                }).join('');
+            } else {
+                samplesWrap.classList.add('hidden');
+                tbody.innerHTML = '';
+            }
+
+            if (!dryRun) {
+                showToast('success', 'Pemulihan Absensi Berhasil', result.message);
+                if ((st.imported || 0) > 0 || (st.updated || 0) > 0) {
+                    payrollTip.classList.remove('hidden');
+                    setTimeout(() => {
+                        const url = new URL(window.location.href);
+                        url.searchParams.set('date_from', dateFrom);
+                        url.searchParams.set('date_to', dateTo);
+                        window.location.href = url.toString();
+                    }, 2800);
+                }
+            } else {
+                showToast('info', 'Simulasi Selesai', result.message);
+            }
+        } catch (err) {
+            errBox.textContent = err.message || 'Terjadi kesalahan saat memproses log Discord.';
+            errBox.classList.remove('hidden');
+            showToast('error', 'Gagal Memproses', err.message || 'Terjadi kesalahan.');
+        } finally {
+            btnDry.disabled = false;
+            btnExec.disabled = false;
+            btnDry.innerHTML = origDry;
+            btnExec.innerHTML = origExec;
+        }
     }
     </script>
 @endpush

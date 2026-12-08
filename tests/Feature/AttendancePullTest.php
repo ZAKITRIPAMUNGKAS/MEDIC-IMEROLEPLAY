@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\Absensi;
 use App\Models\Attendance;
+use App\Models\StaffRole;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -274,5 +276,197 @@ class AttendancePullTest extends TestCase
         } finally {
             @unlink($tmpPath);
         }
+    }
+
+    private function createAdminUser(bool $withAdvancedPermission = true): User
+    {
+        $perms = $withAdvancedPermission
+            ? ['view_reports', 'view_attendance_reports', 'manage_attendance_advanced']
+            : ['view_attendance_reports'];
+
+        $role = StaffRole::firstOrCreate(
+            ['name' => $withAdvancedPermission ? 'test_admin_att' : 'test_viewer_att'],
+            [
+                'display_name' => $withAdvancedPermission ? 'Admin Absensi' : 'Viewer Absensi',
+                'level'        => $withAdvancedPermission ? 8 : 2,
+                'permissions'  => $perms,
+            ]
+        );
+
+        return User::factory()->create([
+            'citizen_id' => (string) random_int(100000, 999999),
+            'staff_id'   => (string) random_int(100000, 999999),
+            'name'       => $withAdvancedPermission ? 'Admin EMS' : 'Perawat Biasa',
+            'role_id'    => $role->id,
+            'is_active'  => true,
+        ]);
+    }
+
+    public function test_web_admin_discord_paste_handles_two_line_copied_embeds_and_indonesian_dmy_dates(): void
+    {
+        $admin = $this->createAdminUser(true);
+
+        // Realistic Ctrl+C output from modern Discord Desktop/Web client (2-line header + 2-line embed fields without colons + DD/MM/YYYY December dates)
+        $copiedDiscordLog = <<<'TEXT'
+MI-Bossmenu
+APP
+ — 02/12/2026 19:00
+EMS Duty Log
+Player
+Zoel Lysander
+Citizen ID
+U6ID7709
+Status
+On Duty
+
+MI-Bossmenu
+APP
+ — 02/12/2026 21:30
+EMS Duty Log
+Player
+Zoel Lysander
+Citizen ID
+U6ID7709
+Status
+Off Duty
+Durasi
+2 jam 30 menit
+TEXT;
+
+        // 1. Dry-run preview via Web Admin endpoint
+        $dryRes = $this->actingAs($admin)->postJson(route('admin.attendance-reports.pull'), [
+            'mode'      => 'discord_paste',
+            'date_from' => '2026-12-01',
+            'date_to'   => '2026-12-07',
+            'dry_run'   => true,
+            'raw_text'  => $copiedDiscordLog,
+        ]);
+
+        $dryRes->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('stats.parsed_sessions', 1)
+            ->assertJsonPath('stats.imported', 1)
+            ->assertJsonPath('stats.samples.0.matched_user', 'Zoel Lysander');
+
+        $this->assertEquals(0, Attendance::count());
+
+        // 2. Real import via Web Admin endpoint
+        $execRes = $this->actingAs($admin)->postJson(route('admin.attendance-reports.pull'), [
+            'mode'      => 'discord_paste',
+            'date_from' => '2026-12-01',
+            'date_to'   => '2026-12-07',
+            'dry_run'   => false,
+            'raw_text'  => $copiedDiscordLog,
+        ]);
+
+        $execRes->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('stats.imported', 1);
+
+        $att = Attendance::where('user_id', $this->staff->id)->first();
+        $this->assertNotNull($att);
+        $this->assertEquals('2026-12-02', $att->work_date->format('Y-m-d'));
+        $this->assertEquals(9000, $att->session_duration); // 2h 30m
+
+        // 3. Re-submitting the exact same paste must skip duplicates cleanly
+        $dupRes = $this->actingAs($admin)->postJson(route('admin.attendance-reports.pull'), [
+            'mode'      => 'discord_paste',
+            'date_from' => '2026-12-01',
+            'date_to'   => '2026-12-07',
+            'dry_run'   => false,
+            'raw_text'  => $copiedDiscordLog,
+        ]);
+
+        $dupRes->assertOk()
+            ->assertJsonPath('stats.imported', 0)
+            ->assertJsonPath('stats.skipped_dup', 1);
+        $this->assertEquals(1, Attendance::where('user_id', $this->staff->id)->count());
+    }
+
+    public function test_web_admin_discord_bot_mode_parses_inline_messages_and_handles_403_safely(): void
+    {
+        $admin = $this->createAdminUser(true);
+
+        Http::fake([
+            'https://discord.com/api/v10/channels/111222333444555666/messages*' => Http::response([
+                [
+                    'id'        => '1002',
+                    'timestamp' => '2026-12-03T20:00:00+07:00',
+                    'content'   => '**Zoel Lysander** (`U6ID7709`) telah **OFF DUTY** setelah bertugas selama **01:30:00**',
+                ],
+                [
+                    'id'        => '1001',
+                    'timestamp' => '2026-12-03T18:30:00+07:00',
+                    'content'   => '**Zoel Lysander** (`U6ID7709`) telah **ON DUTY**',
+                ],
+            ], 200),
+            'https://discord.com/api/v10/channels/999888777666555444/messages*' => Http::response([
+                'message' => 'Missing Access',
+            ], 403),
+        ]);
+
+        $okRes = $this->actingAs($admin)->postJson(route('admin.attendance-reports.pull'), [
+            'mode'       => 'discord_bot',
+            'channel_id' => '111222333444555666',
+            'bot_token'  => 'super-secret-bot-token',
+            'date_from'  => '2026-12-01',
+            'date_to'    => '2026-12-07',
+            'dry_run'    => false,
+        ]);
+
+        $okRes->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('stats.imported', 1);
+
+        // Ensure bot token is never echoed back in JSON response
+        $this->assertStringNotContainsString('super-secret-bot-token', $okRes->getContent());
+
+        // Verify 403 error returns actionable Bahasa Indonesia guidance
+        $errRes = $this->actingAs($admin)->postJson(route('admin.attendance-reports.pull'), [
+            'mode'       => 'discord_bot',
+            'channel_id' => '999888777666555444',
+            'bot_token'  => 'super-secret-bot-token',
+            'date_from'  => '2026-12-01',
+            'date_to'    => '2026-12-07',
+        ]);
+
+        $errRes->assertStatus(422)
+            ->assertJsonPath('success', false);
+        $this->assertStringContainsString('Read Message History', (string) $errRes->json('message'));
+    }
+
+    public function test_web_admin_file_upload_supports_csv_and_blocks_unauthorized_staff(): void
+    {
+        $viewer = $this->createAdminUser(false);
+        $admin = $this->createAdminUser(true);
+
+        $csvContent = "citizen_id;nama;tanggal;jam_masuk;jam_keluar\nU6ID7709;Zoel Lysander;04/12/2026;19:00;22:00\n";
+        $csvFile = UploadedFile::fake()->createWithContent('rekap_duty_minggu_lalu.csv', $csvContent);
+
+        // Unauthorized staff without manage_attendance_advanced must be blocked (403)
+        $this->actingAs($viewer)->post(route('admin.attendance-reports.pull'), [
+            'mode'        => 'file_upload',
+            'date_from'   => '2026-12-01',
+            'date_to'     => '2026-12-07',
+            'import_file' => $csvFile,
+        ], ['Accept' => 'application/json'])->assertStatus(403);
+
+        // Authorized admin succeeds
+        $csvFile2 = UploadedFile::fake()->createWithContent('rekap_duty_minggu_lalu.csv', $csvContent);
+        $res = $this->actingAs($admin)->post(route('admin.attendance-reports.pull'), [
+            'mode'        => 'file_upload',
+            'date_from'   => '2026-12-01',
+            'date_to'     => '2026-12-07',
+            'dry_run'     => '0',
+            'import_file' => $csvFile2,
+        ], ['Accept' => 'application/json']);
+
+        $res->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('stats.imported', 1);
+
+        $att = Attendance::where('user_id', $this->staff->id)->whereDate('work_date', '2026-12-04')->first();
+        $this->assertNotNull($att);
+        $this->assertEquals(10800, $att->session_duration); // 3h
     }
 }
