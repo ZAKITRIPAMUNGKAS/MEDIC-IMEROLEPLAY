@@ -588,36 +588,43 @@ TEXT;
         ]);
 
         Http::fake([
-            // Alta page 2 (cursor before=15790001) — reaches older than 2026-11-30 so stops cleanly
-            'https://imeroleplay.com/api/medic?*before=15790001*' => Http::response([
-                'ok'         => true,
-                'channel'    => 'medic',
-                'count'      => 2,
-                'pagination' => ['limit' => 100, 'next_before' => '15780000'],
-                'data'       => [
-                    [
-                        'message_id'       => '15789999',
-                        'channel'          => 'medic',
-                        'timestamp_wib'    => '2026-12-01 17:46:07',
-                        'name'             => 'gara sea', // lowercase check
-                        'clock_in'         => '2026-12-01 14:17:44',
-                        'clock_out'        => '2026-12-01 17:46:06',
-                        'duration'         => '03:28:22',
-                        'duration_seconds' => 12502,
+            // Alta page 2 (cursor before=15790001) — hits HTTP 429 first, then succeeds on auto-retry!
+            'https://imeroleplay.com/api/medic?*before=15790001*' => Http::sequence()
+                ->push([
+                    'ok'          => false,
+                    'error'       => 'Rate limit Discord sedang aktif, silakan ulangi beberapa detik lagi.',
+                    'channel'     => 'medic',
+                    'retry_after' => 0.3,
+                ], 429)
+                ->push([
+                    'ok'         => true,
+                    'channel'    => 'medic',
+                    'count'      => 2,
+                    'pagination' => ['limit' => 100, 'next_before' => '15780000'],
+                    'data'       => [
+                        [
+                            'message_id'       => '15789999',
+                            'channel'          => 'medic',
+                            'timestamp_wib'    => '2026-12-01 17:46:07',
+                            'name'             => 'gara sea', // lowercase check
+                            'clock_in'         => '2026-12-01 14:17:44',
+                            'clock_out'        => '2026-12-01 17:46:06',
+                            'duration'         => '03:28:22',
+                            'duration_seconds' => 12502,
+                        ],
+                        [
+                            // Older than range (2026-11-28) -> triggers cursor stop and filtered out
+                            'message_id'       => '15780000',
+                            'channel'          => 'medic',
+                            'timestamp_wib'    => '2026-11-28 10:00:00',
+                            'name'             => 'Wills Atmadja',
+                            'clock_in'         => '2026-11-28 08:00:00',
+                            'clock_out'        => '2026-11-28 10:00:00',
+                            'duration'         => '02:00:00',
+                            'duration_seconds' => 7200,
+                        ],
                     ],
-                    [
-                        // Older than range (2026-11-28) -> triggers cursor stop and filtered out
-                        'message_id'       => '15780000',
-                        'channel'          => 'medic',
-                        'timestamp_wib'    => '2026-11-28 10:00:00',
-                        'name'             => 'Wills Atmadja',
-                        'clock_in'         => '2026-11-28 08:00:00',
-                        'clock_out'        => '2026-11-28 10:00:00',
-                        'duration'         => '02:00:00',
-                        'duration_seconds' => 7200,
-                    ],
-                ],
-            ], 200),
+                ], 200),
             // Alta page 1
             'https://imeroleplay.com/api/medic?*' => Http::response([
                 'ok'         => true,

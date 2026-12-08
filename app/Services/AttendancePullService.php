@@ -240,26 +240,44 @@ class AttendancePullService
         $cutoff = $from->copy()->subHours(12);
 
         while ($page <= self::MAX_PAGES) {
-            $req = Http::timeout($timeout)->withHeaders($headers);
-
-            if ($nextUrl) {
-                $response = $req->get($nextUrl);
-            } else {
-                $query = $baseQuery;
-                if ($beforeCursor !== null) {
-                    $query['before'] = $beforeCursor;
-                } elseif ($page > 1) {
-                    $query['page'] = $page;
-                }
-                $response = $req->get($url, $query);
+            // Polite pacing between consecutive cursor pages to respect Discord's upstream rate-limit bucket
+            if ($isCursorMedicApi && $page > 1 && !app()->runningUnitTests()) {
+                usleep(250000);
             }
 
-            if (!$response->successful()) {
-                $status = $response->status();
+            $response = null;
+            for ($attempt = 0; $attempt < 5; $attempt++) {
+                $req = Http::timeout($timeout)->withHeaders($headers);
+
+                if ($nextUrl) {
+                    $response = $req->get($nextUrl);
+                } else {
+                    $query = $baseQuery;
+                    if ($beforeCursor !== null) {
+                        $query['before'] = $beforeCursor;
+                    } elseif ($page > 1) {
+                        $query['page'] = $page;
+                    }
+                    $response = $req->get($url, $query);
+                }
+
+                if ($response->status() === 429 && $attempt < 4) {
+                    $retryAfter = (float) ($response->json('retry_after') ?? $response->header('Retry-After') ?? 1.0);
+                    $waitSec = min(4.0, max(0.35, $retryAfter + 0.15));
+                    if (!app()->runningUnitTests()) {
+                        usleep((int) round($waitSec * 1000000));
+                    }
+                    continue;
+                }
+                break;
+            }
+
+            if (!$response || !$response->successful()) {
+                $status = $response ? $response->status() : 0;
                 if ($status === 401 || $status === 403) {
                     throw new RuntimeException("API Key tidak valid atau ditolak server (HTTP {$status}). Pastikan API Key sudah benar.");
                 }
-                $bodyPreview = mb_substr(trim((string) $response->body()), 0, 250);
+                $bodyPreview = $response ? mb_substr(trim((string) $response->body()), 0, 250) : 'No response';
                 throw new RuntimeException("Gagal menarik data dari API (HTTP {$status}): {$bodyPreview}");
             }
 

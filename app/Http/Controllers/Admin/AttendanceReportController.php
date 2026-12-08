@@ -921,6 +921,7 @@ class AttendanceReportController extends Controller
         }
 
         try {
+            @set_time_limit(180);
             $stats = $pullService->pull($options);
 
             \Log::info('[AdminAttendancePull] Executed via web dashboard', [
