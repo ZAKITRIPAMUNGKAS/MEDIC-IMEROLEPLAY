@@ -69,7 +69,15 @@ class DutyTrackingController extends Controller
             ->values()
             ->toArray();
 
-        $hospital = $request->input('hospital', 'all');
+        $hospital = strtolower(trim((string) $request->input('hospital', 'all')));
+
+        $applyUserHospitalScope = function ($query) use ($hospital) {
+            if ($hospital === 'roxwood') {
+                $query->roxwood();
+            } elseif ($hospital === 'alta') {
+                $query->alta();
+            }
+        };
 
         // --- RANKING QUERY (Historical Data Only — Subquery avoids MySQL ONLY_FULL_GROUP_BY 500 errors) ---
         if ($mode !== 'live') {
@@ -95,9 +103,7 @@ class DutyTrackingController extends Controller
                     $join->on('users.id', '=', 'att_agg.user_id');
                 });
 
-            if ($hospital !== 'all') {
-                $rankingsQuery->where('users.hospital', $hospital);
-            }
+            $applyUserHospitalScope($rankingsQuery);
 
             $rankings = $rankingsQuery
                 ->orderByDesc('att_agg.total_duty_seconds')
@@ -112,9 +118,7 @@ class DutyTrackingController extends Controller
                 ->orderBy('clock_in', 'desc');
 
             if ($hospital !== 'all') {
-                $liveQuery->whereHas('user', function($q) use ($hospital) {
-                    $q->where('hospital', $hospital);
-                });
+                $liveQuery->whereHas('user', $applyUserHospitalScope);
             }
 
             $rankings = $liveQuery->paginate(50)->withQueryString(); // Using rankings variable to simplify view
@@ -123,9 +127,7 @@ class DutyTrackingController extends Controller
         // Calculate overall statistics
         $statsQuery = Attendance::whereNotNull('clock_out');
         if ($hospital !== 'all') {
-            $statsQuery->whereHas('user', function($q) use ($hospital) {
-                $q->where('hospital', $hospital);
-            });
+            $statsQuery->whereHas('user', $applyUserHospitalScope);
         }
 
         if ($mode === 'weekly') {
@@ -141,13 +143,14 @@ class DutyTrackingController extends Controller
             'avg_duty_seconds' => (clone $statsQuery)->avg('session_duration'),
         ];
 
-        // Calculate Service Letter Statistics (Top Approvers Overall)
+        // Calculate Service Letter Statistics (Top Approvers — strictly follows selected period & hospital)
         $topApprovers = collect();
         try {
+            $letterDateCol = 'COALESCE(processed_at, updated_at, created_at)';
             $topApproversQuery = MedicalForm::select('processed_by', DB::raw('count(*) as total'))
                 ->with([
                     'processedBy' => function ($query) {
-                        $query->select('id', 'name', 'profile_image', 'role_id', 'staff_id')
+                        $query->select('id', 'name', 'profile_image', 'role_id', 'staff_id', 'hospital')
                             ->with('role:id,name');
                     }
                 ])
@@ -155,15 +158,13 @@ class DutyTrackingController extends Controller
                 ->whereNotNull('processed_by');
 
             if ($mode === 'weekly') {
-                $topApproversQuery->whereIn(DB::raw($weekStartExpr('processed_at')), $selectedWeeks);
+                $topApproversQuery->whereIn(DB::raw($weekStartExpr($letterDateCol)), $selectedWeeks);
             } else {
-                $topApproversQuery->whereIn(DB::raw($monthExpr('processed_at')), $selectedMonths);
+                $topApproversQuery->whereIn(DB::raw($monthExpr($letterDateCol)), $selectedMonths);
             }
 
             if ($hospital !== 'all') {
-                $topApproversQuery->whereHas('processedBy', function($q) use ($hospital) {
-                    $q->where('hospital', $hospital);
-                });
+                $topApproversQuery->whereHas('processedBy', $applyUserHospitalScope);
             }
 
             $topApprovers = $topApproversQuery->groupBy('processed_by')
@@ -175,15 +176,16 @@ class DutyTrackingController extends Controller
             $topApprovers = collect();
         }
 
-        // Calculate Top Operation Points
+        // Calculate Top Operation Points (strictly follows selected period & hospital)
         $topOperators = collect();
         try {
             if (\Illuminate\Support\Facades\Schema::hasTable('operation_records')) {
+                $opDateCol = 'COALESCE(tanggal_waktu, created_at)';
                 $opQuery = \App\Models\OperationRecord::with(['members', 'creator']);
                 if ($mode === 'weekly') {
-                    $opQuery->whereIn(DB::raw($weekStartExpr('tanggal_waktu')), $selectedWeeks);
+                    $opQuery->whereIn(DB::raw($weekStartExpr($opDateCol)), $selectedWeeks);
                 } else {
-                    $opQuery->whereIn(DB::raw($monthExpr('tanggal_waktu')), $selectedMonths);
+                    $opQuery->whereIn(DB::raw($monthExpr($opDateCol)), $selectedMonths);
                 }
 
                 $operations = $opQuery->get();
@@ -204,6 +206,14 @@ class DutyTrackingController extends Controller
                     }
 
                     foreach ($op->members as $idx => $member) {
+                        // Filter member by selected hospital (alta / roxwood)
+                        if ($hospital === 'roxwood' && !$member->isRoxwood()) {
+                            continue;
+                        }
+                        if ($hospital === 'alta' && $member->isRoxwood()) {
+                            continue;
+                        }
+
                         $uId = $member->id;
                         if (!isset($userPoints[$uId])) {
                             $userPoints[$uId] = [
@@ -317,7 +327,7 @@ class DutyTrackingController extends Controller
             $selectedWeeks = [Carbon::now()->startOfWeek()->format('Y-m-d')];
         }
 
-        $hospital = $request->input('hospital', 'all');
+        $hospital = strtolower(trim((string) $request->input('hospital', 'all')));
         $isSqlite = DB::getDriverName() === 'sqlite';
         $weekStartExpr = $isSqlite
             ? "date(clock_in, 'weekday 1', '-7 days')"
@@ -338,8 +348,10 @@ class DutyTrackingController extends Controller
                 $join->on('users.id', '=', 'att_agg.user_id');
             });
 
-        if ($hospital !== 'all') {
-            $rankingsQuery->where('users.hospital', $hospital);
+        if ($hospital === 'roxwood') {
+            $rankingsQuery->roxwood();
+        } elseif ($hospital === 'alta') {
+            $rankingsQuery->alta();
         }
 
         $rankings = $rankingsQuery
