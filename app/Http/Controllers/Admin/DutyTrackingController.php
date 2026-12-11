@@ -23,66 +23,86 @@ class DutyTrackingController extends Controller
         }
 
         $mode = $request->input('mode', 'live'); // Default to 'live' logic
+        $isSqlite = DB::getDriverName() === 'sqlite';
 
-        // Get selected months from request (array)
-        $selectedMonths = $request->input('months', []);
+        $monthExpr = fn (string $col) => $isSqlite
+            ? "strftime('%Y-%m', {$col})"
+            : "DATE_FORMAT({$col}, '%Y-%m')";
+
+        $weekStartExpr = fn (string $col) => $isSqlite
+            ? "date({$col}, 'weekday 1', '-7 days')"
+            : "DATE(DATE_SUB({$col}, INTERVAL WEEKDAY({$col}) DAY))";
+
+        $durationExpr = $isSqlite
+            ? "COALESCE(session_duration, CAST((julianday(clock_out) - julianday(clock_in)) * 86400 AS INTEGER), 0)"
+            : "COALESCE(session_duration, TIMESTAMPDIFF(SECOND, clock_in, clock_out), 0)";
+
+        // Normalize selected months/weeks safely (handles both string and array query params)
+        $selectedMonths = array_values(array_filter((array) $request->input('months', [])));
         if (empty($selectedMonths)) {
             $selectedMonths = [Carbon::now()->format('Y-m')];
         }
 
         // Get available months from attendance data
-        $availableMonths = Attendance::selectRaw('DATE_FORMAT(clock_in, "%Y-%m") as month')
+        $availableMonths = Attendance::selectRaw($monthExpr('clock_in') . ' as month')
             ->whereNotNull('clock_out')
             ->groupBy('month')
             ->orderByDesc('month')
             ->pluck('month')
+            ->filter()
+            ->values()
             ->toArray();
 
         // Get selected weeks from request (array)
-        $selectedWeeks = $request->input('weeks', []);
+        $selectedWeeks = array_values(array_filter((array) $request->input('weeks', [])));
         if (empty($selectedWeeks)) {
             $selectedWeeks = [Carbon::now()->startOfWeek()->format('Y-m-d')];
         }
 
         // Get available weeks (Mondays)
-        $availableWeeks = Attendance::selectRaw('DATE(DATE_SUB(clock_in, INTERVAL WEEKDAY(clock_in) DAY)) as week_start')
+        $availableWeeks = Attendance::selectRaw($weekStartExpr('clock_in') . ' as week_start')
             ->whereNotNull('clock_out')
             ->groupBy('week_start')
             ->orderByDesc('week_start')
             ->pluck('week_start')
+            ->filter()
+            ->values()
             ->toArray();
 
         $hospital = $request->input('hospital', 'all');
 
-        // --- RANKING QUERY (Historical Data Only) ---
+        // --- RANKING QUERY (Historical Data Only — Subquery avoids MySQL ONLY_FULL_GROUP_BY 500 errors) ---
         if ($mode !== 'live') {
-            $durationRaw = 'COALESCE(attendances.session_duration, TIMESTAMPDIFF(SECOND, attendances.clock_in, attendances.clock_out), 0)';
-            $rankingsQuery = User::select('users.*')
-                ->selectRaw("SUM({$durationRaw}) as total_duty_seconds")
-                ->selectRaw('COUNT(attendances.id) as session_count')
-                ->selectRaw("AVG({$durationRaw}) as avg_duty_seconds")
-                ->join('attendances', 'users.id', '=', 'attendances.user_id')
-                ->whereNotNull('attendances.clock_out');
+            $aggSubquery = Attendance::query()
+                ->select('user_id')
+                ->selectRaw("SUM({$durationExpr}) as total_duty_seconds")
+                ->selectRaw('COUNT(id) as session_count')
+                ->selectRaw("AVG({$durationExpr}) as avg_duty_seconds")
+                ->whereNotNull('clock_out');
+
+            if ($mode === 'weekly') {
+                $aggSubquery->whereIn(DB::raw($weekStartExpr('clock_in')), $selectedWeeks);
+            } else {
+                $aggSubquery->whereIn(DB::raw($monthExpr('clock_in')), $selectedMonths);
+            }
+
+            $aggSubquery->groupBy('user_id');
+
+            $rankingsQuery = User::query()
+                ->with('role:id,name,display_name')
+                ->select('users.*', 'att_agg.total_duty_seconds', 'att_agg.session_count', 'att_agg.avg_duty_seconds')
+                ->joinSub($aggSubquery, 'att_agg', function ($join) {
+                    $join->on('users.id', '=', 'att_agg.user_id');
+                });
 
             if ($hospital !== 'all') {
                 $rankingsQuery->where('users.hospital', $hospital);
             }
 
-            if ($mode === 'weekly') {
-                $rankingsQuery->whereIn(DB::raw('DATE(DATE_SUB(attendances.clock_in, INTERVAL WEEKDAY(attendances.clock_in) DAY))'), $selectedWeeks);
-            } else {
-                $rankingsQuery->whereIn(DB::raw('DATE_FORMAT(attendances.clock_in, "%Y-%m")'), $selectedMonths);
-            }
-
-            $rankings = $rankingsQuery->groupBy(
-                    'users.id', 'users.name', 'users.email', 'users.role_id', 'users.staff_id',
-                    'users.citizen_id', 'users.hospital', 'users.is_active', 'users.profile_image',
-                    'users.custom_permissions', 'users.custom_salary', 'users.status',
-                    'users.created_at', 'users.updated_at', 'users.password', 'users.remember_token',
-                    'users.email_verified_at', 'users.last_seen_at'
-                )
-                ->orderByDesc('total_duty_seconds')
-                ->paginate(50);
+            $rankings = $rankingsQuery
+                ->orderByDesc('att_agg.total_duty_seconds')
+                ->paginate(50)
+                ->withQueryString();
         } else {
             // --- LIVE DATA QUERY ---
             $liveQuery = Attendance::with(['user' => function($q) {
@@ -97,7 +117,7 @@ class DutyTrackingController extends Controller
                 });
             }
 
-            $rankings = $liveQuery->paginate(50); // Using rankings variable to simplify view
+            $rankings = $liveQuery->paginate(50)->withQueryString(); // Using rankings variable to simplify view
         }
 
         // Calculate overall statistics
@@ -107,11 +127,11 @@ class DutyTrackingController extends Controller
                 $q->where('hospital', $hospital);
             });
         }
-        
+
         if ($mode === 'weekly') {
-            $statsQuery->whereIn(DB::raw('DATE(DATE_SUB(clock_in, INTERVAL WEEKDAY(clock_in) DAY))'), $selectedWeeks);
+            $statsQuery->whereIn(DB::raw($weekStartExpr('clock_in')), $selectedWeeks);
         } else {
-            $statsQuery->whereIn(DB::raw('DATE_FORMAT(clock_in, "%Y-%m")'), $selectedMonths);
+            $statsQuery->whereIn(DB::raw($monthExpr('clock_in')), $selectedMonths);
         }
 
         $stats = [
@@ -135,9 +155,9 @@ class DutyTrackingController extends Controller
                 ->whereNotNull('processed_by');
 
             if ($mode === 'weekly') {
-                $topApproversQuery->whereIn(DB::raw('DATE(DATE_SUB(processed_at, INTERVAL WEEKDAY(processed_at) DAY))'), $selectedWeeks);
+                $topApproversQuery->whereIn(DB::raw($weekStartExpr('processed_at')), $selectedWeeks);
             } else {
-                $topApproversQuery->whereIn(DB::raw('DATE_FORMAT(processed_at, "%Y-%m")'), $selectedMonths);
+                $topApproversQuery->whereIn(DB::raw($monthExpr('processed_at')), $selectedMonths);
             }
 
             if ($hospital !== 'all') {
@@ -161,9 +181,9 @@ class DutyTrackingController extends Controller
             if (\Illuminate\Support\Facades\Schema::hasTable('operation_records')) {
                 $opQuery = \App\Models\OperationRecord::with(['members', 'creator']);
                 if ($mode === 'weekly') {
-                    $opQuery->whereIn(DB::raw('DATE(DATE_SUB(tanggal_waktu, INTERVAL WEEKDAY(tanggal_waktu) DAY))'), $selectedWeeks);
+                    $opQuery->whereIn(DB::raw($weekStartExpr('tanggal_waktu')), $selectedWeeks);
                 } else {
-                    $opQuery->whereIn(DB::raw('DATE_FORMAT(tanggal_waktu, "%Y-%m")'), $selectedMonths);
+                    $opQuery->whereIn(DB::raw($monthExpr('tanggal_waktu')), $selectedMonths);
                 }
 
                 $operations = $opQuery->get();
@@ -236,40 +256,47 @@ class DutyTrackingController extends Controller
         }
 
         // Get selected months
-        $selectedMonths = $request->input('months', []);
+        $selectedMonths = array_values(array_filter((array) $request->input('months', [])));
 
         if (empty($selectedMonths)) {
             $selectedMonths = [Carbon::now()->format('Y-m')];
         }
 
+        $isSqlite = DB::getDriverName() === 'sqlite';
+        $monthExpr = $isSqlite
+            ? "strftime('%Y-%m', clock_in)"
+            : "DATE_FORMAT(clock_in, '%Y-%m')";
+
         // Get duty history
         $query = Attendance::where('user_id', $user->id)
-            ->whereIn(DB::raw('DATE_FORMAT(clock_in, "%Y-%m")'), $selectedMonths)
+            ->whereIn(DB::raw($monthExpr), $selectedMonths)
             ->whereNotNull('clock_out')
             ->orderBy('clock_in', 'desc');
 
-        $attendances = $query->paginate(50);
+        $attendances = $query->paginate(50)->withQueryString();
 
         // Calculate stats for this user
         $stats = [
             'total_duty_seconds' => Attendance::where('user_id', $user->id)
-                ->whereIn(DB::raw('DATE_FORMAT(clock_in, "%Y-%m")'), $selectedMonths)
+                ->whereIn(DB::raw($monthExpr), $selectedMonths)
                 ->whereNotNull('clock_out')
                 ->sum('session_duration'),
             'session_count' => $attendances->total(),
             'avg_duty_seconds' => Attendance::where('user_id', $user->id)
-                ->whereIn(DB::raw('DATE_FORMAT(clock_in, "%Y-%m")'), $selectedMonths)
+                ->whereIn(DB::raw($monthExpr), $selectedMonths)
                 ->whereNotNull('clock_out')
                 ->avg('session_duration'),
         ];
 
         // Get available months for this user
         $availableMonths = Attendance::where('user_id', $user->id)
-            ->selectRaw('DATE_FORMAT(clock_in, "%Y-%m") as month')
+            ->selectRaw($monthExpr . ' as month')
             ->whereNotNull('clock_out')
             ->groupBy('month')
             ->orderByDesc('month')
             ->pluck('month')
+            ->filter()
+            ->values()
             ->toArray();
 
         return view('admin.duty-tracking.show', compact('user', 'attendances', 'stats', 'selectedMonths', 'availableMonths'));
@@ -285,45 +312,38 @@ class DutyTrackingController extends Controller
             abort(403, 'Akses ditolak.');
         }
 
-        $selectedWeeks = $request->input('weeks', []);
+        $selectedWeeks = array_values(array_filter((array) $request->input('weeks', [])));
         if (empty($selectedWeeks)) {
             $selectedWeeks = [Carbon::now()->startOfWeek()->format('Y-m-d')];
         }
 
         $hospital = $request->input('hospital', 'all');
+        $isSqlite = DB::getDriverName() === 'sqlite';
+        $weekStartExpr = $isSqlite
+            ? "date(clock_in, 'weekday 1', '-7 days')"
+            : "DATE(DATE_SUB(clock_in, INTERVAL WEEKDAY(clock_in) DAY))";
 
-        $rankingsQuery = User::select('users.*')
-            ->selectRaw('SUM(attendances.session_duration) as total_duty_seconds')
-            ->selectRaw('COUNT(attendances.id) as session_count')
-            ->join('attendances', 'users.id', '=', 'attendances.user_id')
-            ->whereNotNull('attendances.clock_out')
-            ->whereIn(DB::raw('DATE(DATE_SUB(attendances.clock_in, INTERVAL WEEKDAY(attendances.clock_in) DAY))'), $selectedWeeks);
-            
+        $aggSubquery = Attendance::query()
+            ->select('user_id')
+            ->selectRaw('SUM(session_duration) as total_duty_seconds')
+            ->selectRaw('COUNT(id) as session_count')
+            ->whereNotNull('clock_out')
+            ->whereIn(DB::raw($weekStartExpr), $selectedWeeks)
+            ->groupBy('user_id');
+
+        $rankingsQuery = User::query()
+            ->with('role:id,name,display_name')
+            ->select('users.*', 'att_agg.total_duty_seconds', 'att_agg.session_count')
+            ->joinSub($aggSubquery, 'att_agg', function ($join) {
+                $join->on('users.id', '=', 'att_agg.user_id');
+            });
+
         if ($hospital !== 'all') {
             $rankingsQuery->where('users.hospital', $hospital);
         }
 
-        $rankings = $rankingsQuery->groupBy(
-                'users.id',
-                'users.name',
-                'users.email',
-                'users.role_id',
-                'users.staff_id',
-                'users.citizen_id',
-                'users.hospital',
-                'users.is_active',
-                'users.profile_image',
-                'users.custom_permissions',
-                'users.custom_salary',
-                'users.status',
-                'users.created_at',
-                'users.updated_at',
-                'users.password',
-                'users.remember_token',
-                'users.email_verified_at',
-                'users.last_seen_at'
-            )
-            ->orderByDesc('total_duty_seconds')
+        $rankings = $rankingsQuery
+            ->orderByDesc('att_agg.total_duty_seconds')
             ->get();
 
         $weekStr = implode('_', $selectedWeeks);
