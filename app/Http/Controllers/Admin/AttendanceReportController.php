@@ -10,6 +10,7 @@ use App\Services\AttendancePullService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Carbon\Carbon;
 
 class AttendanceReportController extends Controller
@@ -81,7 +82,7 @@ class AttendanceReportController extends Controller
                 $summary = $this->calculateSummary($allAttendances, $filters);
                 return $this->exportToCsv($allAttendances, $summary, $filters);
             } catch (\Exception $e) {
-                \Log::error('Error exporting attendances', [
+                Log::error('Error exporting attendances', [
                     'error' => $e->getMessage(),
                     'trace' => $e->getTraceAsString()
                 ]);
@@ -95,7 +96,7 @@ class AttendanceReportController extends Controller
                 ->orderBy('user_id')
                 ->paginate(50)->withQueryString();
         } catch (\Exception $e) {
-            \Log::error('Error fetching attendances', [
+            Log::error('Error fetching attendances', [
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString()
             ]);
@@ -405,7 +406,7 @@ class AttendanceReportController extends Controller
      */
     public function forceCheckOut(Request $request)
     {
-        \Log::info('Force checkout attempt', [
+        Log::info('Force checkout attempt', [
             'admin_id' => Auth::id(),
             'attendance_id' => $request->attendance_id
         ]);
@@ -418,8 +419,10 @@ class AttendanceReportController extends Controller
             $attendance = Attendance::findOrFail($request->attendance_id);
             
             // Re-verify permission just in case
-            if (!Auth::user()->hasPermission('force_checkout')) {
-                \Log::warning('Force checkout rejected: No permission', ['user_id' => Auth::id()]);
+            /** @var User|null $authUser */
+            $authUser = Auth::user();
+            if (!$authUser || !$authUser->hasPermission('force_checkout')) {
+                Log::warning('Force checkout rejected: No permission', ['user_id' => Auth::id()]);
                 return response()->json([
                     'success' => false,
                     'message' => 'Anda tidak memiliki izin (force_checkout) untuk melakukan tindakan ini.'
@@ -437,7 +440,7 @@ class AttendanceReportController extends Controller
             // Robust check: as long as clock_out is NULL, it should be eligible for force checkout
             // Even if is_active is somehow false (out of sync)
             if (!$attendance->is_active && !$attendance->clock_out) {
-                \Log::info('Force check out: repairing inactive session with NULL clock_out', ['attendance_id' => $attendance->id]);
+                Log::info('Force check out: repairing inactive session with NULL clock_out', ['attendance_id' => $attendance->id]);
                 $attendance->is_active = true;
             }
 
@@ -459,7 +462,7 @@ class AttendanceReportController extends Controller
 
                 if (!$result) {
                     DB::rollBack();
-                    \Log::error('Force check out failed: closeSession returned false', [
+                    Log::error('Force check out failed: closeSession returned false', [
                         'attendance_id' => $attendance->id,
                         'user_id' => $attendance->user_id
                     ]);
@@ -473,7 +476,7 @@ class AttendanceReportController extends Controller
                 $currentNotes = trim($attendance->notes ?? '');
                 $forceNote = sprintf(
                     "\n[FORCE CHECK OUT oleh %s pada %s]",
-                    auth()->user()->name,
+                    Auth::user()->name,
                     now('Asia/Jakarta')->format('Y-m-d H:i:s')
                 );
                 $attendance->notes = $currentNotes ? $currentNotes . $forceNote : trim($forceNote);
@@ -482,7 +485,7 @@ class AttendanceReportController extends Controller
                 DB::commit();
             } catch (\Exception $e) {
                 DB::rollBack();
-                \Log::error('Force check out failed with exception', [
+                Log::error('Force check out failed with exception', [
                     'attendance_id' => $attendance->id,
                     'user_id' => $attendance->user_id,
                     'error' => $e->getMessage(),
@@ -497,10 +500,10 @@ class AttendanceReportController extends Controller
             // Reload attendance to get latest data after save
             $attendance->refresh();
 
-            \Log::info('Force check out successful', [
+            Log::info('Force check out successful', [
                 'attendance_id' => $attendance->id,
                 'user_id' => $attendance->user_id,
-                'forced_by' => auth()->id(),
+                'forced_by' => Auth::id(),
                 'clock_in' => $attendance->clock_in ? $attendance->clock_in->toDateTimeString() : null,
                 'clock_out' => $attendance->clock_out ? $attendance->clock_out->toDateTimeString() : null,
                 'duration_seconds' => $attendance->session_duration,
@@ -521,7 +524,7 @@ class AttendanceReportController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
 
-            \Log::error('Force check out failed', [
+            Log::error('Force check out failed', [
                 'attendance_id' => $request->attendance_id,
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString()
@@ -625,7 +628,7 @@ class AttendanceReportController extends Controller
             // Create note with admin information
             $adminNote = sprintf(
                 "[Manual Entry by Admin: %s at %s]",
-                auth()->user()->name,
+                Auth::user()->name,
                 now('Asia/Jakarta')->format('Y-m-d H:i:s')
             );
 
@@ -652,12 +655,12 @@ class AttendanceReportController extends Controller
 
             DB::commit();
 
-            \Log::info('Manual attendance created by admin', [
+            Log::info('Manual attendance created by admin', [
                 'attendance_id' => $attendance->id,
                 'user_id' => $request->user_id,
                 'work_date' => $workDate->format('Y-m-d'),
                 'duration_seconds' => $durationSeconds,
-                'created_by' => auth()->id()
+                'created_by' => Auth::id()
             ]);
 
             return response()->json([
@@ -675,7 +678,7 @@ class AttendanceReportController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
 
-            \Log::error('Failed to create manual attendance', [
+            Log::error('Failed to create manual attendance', [
                 'user_id' => $request->user_id,
                 'error' => $e->getMessage(),
                 'trace' => $e->getTraceAsString()
@@ -725,7 +728,7 @@ class AttendanceReportController extends Controller
             // Add edit note
             $editNote = sprintf(
                 "\n[Diedit oleh Admin: %s pada %s - Durasi diubah]",
-                auth()->user()->name,
+                Auth::user()->name,
                 now('Asia/Jakarta')->format('Y-m-d H:i:s')
             );
 
@@ -740,11 +743,11 @@ class AttendanceReportController extends Controller
 
             DB::commit();
 
-            \Log::info('Attendance updated by admin', [
+            Log::info('Attendance updated by admin', [
                 'attendance_id' => $id,
                 'old_duration' => $attendance->getOriginal('session_duration'),
                 'new_duration' => $durationSeconds,
-                'updated_by' => auth()->id()
+                'updated_by' => Auth::id()
             ]);
 
             return response()->json([
@@ -761,7 +764,7 @@ class AttendanceReportController extends Controller
         } catch (\Exception $e) {
             DB::rollBack();
 
-            \Log::error('Failed to update attendance', [
+            Log::error('Failed to update attendance', [
                 'attendance_id' => $id,
                 'error' => $e->getMessage()
             ]);
@@ -781,12 +784,12 @@ class AttendanceReportController extends Controller
         try {
             $attendance = Attendance::findOrFail($id);
 
-            \Log::info('Attendance deleted by admin', [
+            Log::info('Attendance deleted by admin', [
                 'attendance_id' => $id,
                 'user_id' => $attendance->user_id,
                 'work_date' => $attendance->work_date,
                 'duration' => $attendance->session_duration,
-                'deleted_by' => auth()->id()
+                'deleted_by' => Auth::id()
             ]);
 
             $attendance->delete();
@@ -797,7 +800,7 @@ class AttendanceReportController extends Controller
             ]);
 
         } catch (\Exception $e) {
-            \Log::error('Failed to delete attendance', [
+            Log::error('Failed to delete attendance', [
                 'attendance_id' => $id,
                 'error' => $e->getMessage()
             ]);
@@ -934,9 +937,9 @@ class AttendanceReportController extends Controller
             @set_time_limit(180);
             $stats = $pullService->pull($options);
 
-            \Log::info('[AdminAttendancePull] Executed via web dashboard', [
-                'admin_id'        => auth()->id(),
-                'admin_name'      => auth()->user()?->name,
+            Log::info('[AdminAttendancePull] Executed via web dashboard', [
+                'admin_id'        => Auth::id(),
+                'admin_name'      => Auth::user()?->name,
                 'mode'            => $mode,
                 'from'            => $stats['from'],
                 'to'              => $stats['to'],
@@ -977,8 +980,8 @@ class AttendanceReportController extends Controller
                 'message' => $e->getMessage(),
             ], 422);
         } catch (\Throwable $e) {
-            \Log::error('[AdminAttendancePull] Unexpected error', [
-                'admin_id' => auth()->id(),
+            Log::error('[AdminAttendancePull] Unexpected error', [
+                'admin_id' => Auth::id(),
                 'mode'     => $mode,
                 'error'    => $e->getMessage(),
             ]);
@@ -1030,9 +1033,9 @@ class AttendanceReportController extends Controller
                     ->delete();
             });
 
-            \Log::warning('[AdminAttendancePull] Rolled back pulled attendance records', [
-                'admin_id'            => auth()->id(),
-                'admin_name'          => auth()->user()?->name,
+            Log::warning('[AdminAttendancePull] Rolled back pulled attendance records', [
+                'admin_id'            => Auth::id(),
+                'admin_name'          => Auth::user()?->name,
                 'from'                => $from->toDateString(),
                 'to'                  => $to->toDateString(),
                 'deleted_attendances' => $deletedAttendances,
@@ -1052,8 +1055,8 @@ class AttendanceReportController extends Controller
                 'deleted_absensi'     => $deletedAbsensi,
             ]);
         } catch (\Throwable $e) {
-            \Log::error('[AdminAttendancePull] Rollback failed', [
-                'admin_id' => auth()->id(),
+            Log::error('[AdminAttendancePull] Rollback failed', [
+                'admin_id' => Auth::id(),
                 'error'    => $e->getMessage(),
             ]);
 
