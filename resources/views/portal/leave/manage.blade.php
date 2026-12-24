@@ -78,28 +78,26 @@
                 </a>
             </div>
 
-            <form method="GET" action="{{ route('portal.leave.manage') }}" class="flex items-center gap-2 w-full lg:w-auto lg:min-w-[300px]">
+            <form id="leaveSearchForm" method="GET" action="{{ route('portal.leave.manage') }}" class="flex items-center gap-2 w-full lg:w-auto lg:min-w-[300px]">
                 @if(!empty($currentStatus))
                     <input type="hidden" name="status" value="{{ $currentStatus }}">
                 @endif
                 <div class="relative flex-1">
                     <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
                     <input type="text"
+                           id="leaveSearchInput"
                            name="q"
+                           autocomplete="off"
                            value="{{ $currentSearch }}"
-                           placeholder="Cari nama yang cuti / ID staf..."
-                           class="w-full pl-9 pr-3 py-2 rounded-xl bg-white/10 border border-white/15 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-rose-400 focus:ring-1 focus:ring-rose-400">
+                           placeholder="Ketik nama yang cuti / ID staf..."
+                           class="w-full pl-9 pr-8 py-2 rounded-xl bg-white/10 border border-white/15 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-rose-400 focus:ring-1 focus:ring-rose-400">
+                    <button type="button"
+                            id="leaveSearchClear"
+                            title="Hapus pencarian"
+                            class="{{ !empty($currentSearch) ? '' : 'hidden' }} absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs">
+                        <i class="fas fa-times-circle"></i>
+                    </button>
                 </div>
-                <button type="submit"
-                        class="px-3.5 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-semibold transition-all shadow-md">
-                    Cari
-                </button>
-                @if(!empty($currentSearch))
-                <a href="{{ route('portal.leave.manage', array_filter(['status' => $currentStatus])) }}"
-                   class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-slate-300 hover:text-white text-xs font-semibold border border-white/10 transition-all">
-                    Reset
-                </a>
-                @endif
             </form>
         </div>
 
@@ -125,7 +123,7 @@
         </form>
         @endif
 
-        <div class="glass-effect rounded-2xl overflow-hidden border border-white/10 shadow-2xl">
+        <div id="leaveTableContainer" class="glass-effect rounded-2xl overflow-hidden border border-white/10 shadow-2xl">
             <div class="overflow-x-auto w-full">
                 <table class="w-full text-sm divide-y divide-white/10" style="display: table !important; min-width: 800px;">
                     <thead>
@@ -331,8 +329,6 @@ function deleteLeaveItem(btn) {
 }
 
 document.addEventListener('DOMContentLoaded', function () {
-    const selectAll = document.getElementById('leaveSelectAll');
-    const checkboxes = document.querySelectorAll('.leave-item-checkbox');
     const bulkBar = document.getElementById('leaveBulkActionBar');
     const countEl = document.getElementById('leaveSelectedCount');
 
@@ -347,21 +343,103 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    if (selectAll) {
-        selectAll.addEventListener('change', function () {
-            checkboxes.forEach(cb => cb.checked = selectAll.checked);
-            updateLeaveBulkBar();
+    function bindBulkCheckboxes() {
+        const selectAll = document.getElementById('leaveSelectAll');
+        const checkboxes = document.querySelectorAll('.leave-item-checkbox');
+        if (selectAll) {
+            selectAll.onchange = function () {
+                checkboxes.forEach(cb => cb.checked = selectAll.checked);
+                updateLeaveBulkBar();
+            };
+        }
+        checkboxes.forEach(cb => {
+            cb.onchange = function () {
+                updateLeaveBulkBar();
+                if (!this.checked && selectAll) {
+                    selectAll.checked = false;
+                }
+            };
         });
+        updateLeaveBulkBar();
     }
 
-    checkboxes.forEach(cb => {
-        cb.addEventListener('change', function () {
-            updateLeaveBulkBar();
-            if (!this.checked && selectAll) {
-                selectAll.checked = false;
+    bindBulkCheckboxes();
+
+    // Live search tanpa perlu tekan Enter
+    const form = document.getElementById('leaveSearchForm');
+    const input = document.getElementById('leaveSearchInput');
+    const clearBtn = document.getElementById('leaveSearchClear');
+    const container = document.getElementById('leaveTableContainer');
+    if (form && input && container) {
+        let timer = null;
+        let controller = null;
+
+        function toggleClear() {
+            if (clearBtn) clearBtn.classList.toggle('hidden', input.value.trim() === '');
+        }
+
+        function filterLocalRows(q) {
+            const term = q.trim().toLowerCase();
+            container.querySelectorAll('tbody tr').forEach(tr => {
+                if (!term) {
+                    tr.style.display = '';
+                    return;
+                }
+                const text = (tr.textContent || '').toLowerCase();
+                tr.style.display = text.includes(term) ? '' : 'none';
+            });
+        }
+
+        async function fetchLive(q) {
+            if (controller) controller.abort();
+            controller = new AbortController();
+
+            const params = new URLSearchParams(new FormData(form));
+            params.set('q', q.trim());
+            const url = `${form.action}?${params.toString()}`;
+
+            try {
+                const res = await fetch(url, {
+                    signal: controller.signal,
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                });
+                if (!res.ok) return;
+                const html = await res.text();
+                const doc = new DOMParser().parseFromString(html, 'text/html');
+                const newTable = doc.getElementById('leaveTableContainer');
+                if (newTable) {
+                    container.innerHTML = newTable.innerHTML;
+                    bindBulkCheckboxes();
+                }
+                window.history.replaceState({}, '', url);
+            } catch (e) {
+                if (e.name !== 'AbortError') console.error(e);
             }
+        }
+
+        input.addEventListener('input', function () {
+            toggleClear();
+            filterLocalRows(input.value);
+            clearTimeout(timer);
+            timer = setTimeout(() => fetchLive(input.value), 250);
         });
-    });
+
+        if (clearBtn) {
+            clearBtn.addEventListener('click', function () {
+                input.value = '';
+                toggleClear();
+                filterLocalRows('');
+                fetchLive('');
+                input.focus();
+            });
+        }
+
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            clearTimeout(timer);
+            fetchLive(input.value);
+        });
+    }
 });
 </script>
 @endsection

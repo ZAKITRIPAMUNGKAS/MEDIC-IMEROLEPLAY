@@ -64,27 +64,25 @@
 
         {{-- Sorting & Filter Controls --}}
         <div class="glass-effect rounded-2xl p-4 border border-white/10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-            <form method="GET" action="{{ route('portal.leave.public-list') }}" class="flex items-center gap-2 flex-1 max-w-md">
+            <form id="leaveSearchForm" method="GET" action="{{ route('portal.leave.public-list') }}" class="flex items-center gap-2 flex-1 max-w-md">
                 <input type="hidden" name="sort_by" value="{{ $sortBy }}">
                 <input type="hidden" name="sort_dir" value="{{ $sortDir }}">
                 <div class="relative flex-1">
                     <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
                     <input type="text"
+                           id="leaveSearchInput"
                            name="q"
+                           autocomplete="off"
                            value="{{ $search ?? request('q') }}"
-                           placeholder="Cari nama medis / ID staf..."
-                           class="w-full pl-9 pr-3 py-2 rounded-xl bg-white/10 border border-white/15 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-rose-400 focus:ring-1 focus:ring-rose-400">
+                           placeholder="Ketik nama medis / ID staf..."
+                           class="w-full pl-9 pr-8 py-2 rounded-xl bg-white/10 border border-white/15 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-rose-400 focus:ring-1 focus:ring-rose-400">
+                    <button type="button"
+                            id="leaveSearchClear"
+                            title="Hapus pencarian"
+                            class="{{ !empty($search ?? request('q')) ? '' : 'hidden' }} absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs">
+                        <i class="fas fa-times-circle"></i>
+                    </button>
                 </div>
-                <button type="submit"
-                        class="px-3.5 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-semibold transition-all shadow-md">
-                    Cari
-                </button>
-                @if(!empty($search ?? request('q')))
-                <a href="{{ route('portal.leave.public-list', ['sort_by' => $sortBy, 'sort_dir' => $sortDir]) }}"
-                   class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-slate-300 hover:text-white text-xs font-semibold border border-white/10 transition-all">
-                    Reset
-                </a>
-                @endif
             </form>
 
             <div class="flex flex-wrap items-center gap-2">
@@ -115,13 +113,13 @@
                 </a>
 
                 <div class="text-xs text-slate-400 ml-1">
-                    Total: <span class="text-white font-bold">{{ $leaves->total() }}</span>
+                    Total: <span id="leaveTotalCount" class="text-white font-bold">{{ $leaves->total() }}</span>
                 </div>
             </div>
         </div>
 
         {{-- Table --}}
-        <div class="glass-effect rounded-2xl overflow-hidden border border-white/10 shadow-2xl">
+        <div id="leaveTableContainer" class="glass-effect rounded-2xl overflow-hidden border border-white/10 shadow-2xl">
             <div class="overflow-x-auto">
                 <table class="w-full text-sm">
                     <thead>
@@ -244,4 +242,83 @@
 
     </div>
 </div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const form = document.getElementById('leaveSearchForm');
+    const input = document.getElementById('leaveSearchInput');
+    const clearBtn = document.getElementById('leaveSearchClear');
+    const container = document.getElementById('leaveTableContainer');
+    const totalEl = document.getElementById('leaveTotalCount');
+    if (!form || !input || !container) return;
+
+    let timer = null;
+    let controller = null;
+
+    function toggleClear() {
+        if (clearBtn) clearBtn.classList.toggle('hidden', input.value.trim() === '');
+    }
+
+    function filterLocalRows(q) {
+        const term = q.trim().toLowerCase();
+        container.querySelectorAll('tbody tr').forEach(tr => {
+            if (!term) {
+                tr.style.display = '';
+                return;
+            }
+            const text = (tr.textContent || '').toLowerCase();
+            tr.style.display = text.includes(term) ? '' : 'none';
+        });
+    }
+
+    async function fetchLive(q) {
+        if (controller) controller.abort();
+        controller = new AbortController();
+
+        const params = new URLSearchParams(new FormData(form));
+        params.set('q', q.trim());
+        const url = `${form.action}?${params.toString()}`;
+
+        try {
+            const res = await fetch(url, {
+                signal: controller.signal,
+                headers: { 'X-Requested-With': 'XMLHttpRequest' }
+            });
+            if (!res.ok) return;
+            const html = await res.text();
+            const doc = new DOMParser().parseFromString(html, 'text/html');
+            const newTable = doc.getElementById('leaveTableContainer');
+            if (newTable) container.innerHTML = newTable.innerHTML;
+            const newTotal = doc.getElementById('leaveTotalCount');
+            if (newTotal && totalEl) totalEl.textContent = newTotal.textContent;
+            window.history.replaceState({}, '', url);
+        } catch (e) {
+            if (e.name !== 'AbortError') console.error(e);
+        }
+    }
+
+    input.addEventListener('input', function () {
+        toggleClear();
+        filterLocalRows(input.value);
+        clearTimeout(timer);
+        timer = setTimeout(() => fetchLive(input.value), 250);
+    });
+
+    if (clearBtn) {
+        clearBtn.addEventListener('click', function () {
+            input.value = '';
+            toggleClear();
+            filterLocalRows('');
+            fetchLive('');
+            input.focus();
+        });
+    }
+
+    form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        clearTimeout(timer);
+        fetchLive(input.value);
+    });
+});
+</script>
 @endsection
