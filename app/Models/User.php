@@ -933,9 +933,9 @@ class User extends Authenticatable
             ];
             $assistantMayor = $this->getAssistantMayorOperationCount();
             $checklist[] = [
-                'key'   => 'assistant_mayor_5',
-                'label' => 'Asisten Operasi Mayor minimal 5x (saat ini: ' . $assistantMayor . 'x)',
-                'met'   => $assistantMayor >= 5,
+                'key'   => 'assistant_mayor_3',
+                'label' => 'Asisten Operasi Mayor minimal 3x (saat ini: ' . $assistantMayor . 'x)',
+                'met'   => $assistantMayor >= 3,
             ];
             // Surat rekomendasi konsulen diupload manual — cek file
             $checklist[] = [

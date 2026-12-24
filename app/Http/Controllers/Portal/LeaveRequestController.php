@@ -123,9 +123,10 @@ class LeaveRequestController extends Controller
      */
     public function publicList(Request $request)
     {
-        $user = Auth::user();
+        $user    = Auth::user();
         $sortBy  = $request->get('sort_by', 'start_date');
         $sortDir = strtolower($request->get('sort_dir', 'asc')) === 'desc' ? 'desc' : 'asc';
+        $search  = trim((string) $request->get('q', ''));
 
         // Hanya kolom yang diizinkan untuk di-sort
         if (!in_array($sortBy, ['start_date', 'end_date'])) {
@@ -148,13 +149,25 @@ class LeaveRequestController extends Controller
                         }
                     });
                 }
-            })
-            ->orderBy($sortBy, $sortDir);
+            });
+
+        if ($search !== '') {
+            $query->where(function ($sq) use ($search) {
+                $sq->where('applicant_name', 'like', "%{$search}%")
+                    ->orWhere('position', 'like', "%{$search}%")
+                    ->orWhereHas('user', function ($uq) use ($search) {
+                        $uq->where('name', 'like', "%{$search}%")
+                            ->orWhere('staff_id', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        $query->orderBy($sortBy, $sortDir);
 
         $leaves = $query->paginate(25)->withQueryString();
         $canDeleteLeave = $this->canDeleteLeave($user);
 
-        return view('portal.leave.public-list', compact('leaves', 'sortBy', 'sortDir', 'canDeleteLeave'));
+        return view('portal.leave.public-list', compact('leaves', 'sortBy', 'sortDir', 'search', 'canDeleteLeave'));
     }
 
     public function show(LeaveRequest $leave)
@@ -222,10 +235,22 @@ class LeaveRequestController extends Controller
             $query->where('status', $status);
         }
 
+        $search = trim((string) $request->get('q', ''));
+        if ($search !== '') {
+            $query->where(function ($sq) use ($search) {
+                $sq->where('applicant_name', 'like', "%{$search}%")
+                    ->orWhere('position', 'like', "%{$search}%")
+                    ->orWhereHas('user', function ($uq) use ($search) {
+                        $uq->where('name', 'like', "%{$search}%")
+                            ->orWhere('staff_id', 'like', "%{$search}%");
+                    });
+            });
+        }
+
         $requests = $query->paginate(30)->withQueryString();
         $canDeleteLeave = $this->canDeleteLeave($user);
 
-        return view('portal.leave.manage', compact('requests', 'canDeleteLeave'));
+        return view('portal.leave.manage', compact('requests', 'search', 'canDeleteLeave'));
     }
 
     // ─── Divisi IE / Executive / Admin: Hapus Pengajuan Cuti ─────────────────

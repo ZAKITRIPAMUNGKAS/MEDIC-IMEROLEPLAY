@@ -53,25 +53,54 @@
             </div>
         @endif
 
-        {{-- Status Filter Tabs --}}
-        <div class="flex flex-wrap items-center gap-2">
-            @php $currentStatus = request('status', ''); @endphp
-            <a href="{{ route('portal.leave.manage') }}"
-               class="px-4 py-2 rounded-xl text-xs font-semibold transition-all border {{ empty($currentStatus) ? 'bg-rose-500 text-white border-rose-400 shadow-md shadow-rose-500/20' : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10' }}">
-                Semua Permohonan
-            </a>
-            <a href="{{ route('portal.leave.manage', ['status' => 'pending']) }}"
-               class="px-4 py-2 rounded-xl text-xs font-semibold transition-all border {{ $currentStatus === 'pending' ? 'bg-amber-500 text-white border-amber-400 shadow-md shadow-amber-500/20' : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10' }}">
-                <i class="fas fa-clock mr-1 text-amber-300"></i> Menunggu Approval
-            </a>
-            <a href="{{ route('portal.leave.manage', ['status' => 'approved']) }}"
-               class="px-4 py-2 rounded-xl text-xs font-semibold transition-all border {{ $currentStatus === 'approved' ? 'bg-emerald-600 text-white border-emerald-400 shadow-md shadow-emerald-500/20' : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10' }}">
-                <i class="fas fa-check mr-1 text-emerald-300"></i> Disetujui
-            </a>
-            <a href="{{ route('portal.leave.manage', ['status' => 'rejected']) }}"
-               class="px-4 py-2 rounded-xl text-xs font-semibold transition-all border {{ $currentStatus === 'rejected' ? 'bg-rose-600 text-white border-rose-400 shadow-md shadow-rose-500/20' : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10' }}">
-                <i class="fas fa-times mr-1 text-rose-300"></i> Ditolak
-            </a>
+        {{-- Status Filter Tabs & Search --}}
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+                @php
+                    $currentStatus = request('status', '');
+                    $currentSearch = $search ?? request('q', '');
+                @endphp
+                <a href="{{ route('portal.leave.manage', array_filter(['q' => $currentSearch])) }}"
+                   class="px-4 py-2 rounded-xl text-xs font-semibold transition-all border {{ empty($currentStatus) ? 'bg-rose-500 text-white border-rose-400 shadow-md shadow-rose-500/20' : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10' }}">
+                    Semua Permohonan
+                </a>
+                <a href="{{ route('portal.leave.manage', array_filter(['status' => 'pending', 'q' => $currentSearch])) }}"
+                   class="px-4 py-2 rounded-xl text-xs font-semibold transition-all border {{ $currentStatus === 'pending' ? 'bg-amber-500 text-white border-amber-400 shadow-md shadow-amber-500/20' : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10' }}">
+                    <i class="fas fa-clock mr-1 text-amber-300"></i> Menunggu Approval
+                </a>
+                <a href="{{ route('portal.leave.manage', array_filter(['status' => 'approved', 'q' => $currentSearch])) }}"
+                   class="px-4 py-2 rounded-xl text-xs font-semibold transition-all border {{ $currentStatus === 'approved' ? 'bg-emerald-600 text-white border-emerald-400 shadow-md shadow-emerald-500/20' : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10' }}">
+                    <i class="fas fa-check mr-1 text-emerald-300"></i> Disetujui
+                </a>
+                <a href="{{ route('portal.leave.manage', array_filter(['status' => 'rejected', 'q' => $currentSearch])) }}"
+                   class="px-4 py-2 rounded-xl text-xs font-semibold transition-all border {{ $currentStatus === 'rejected' ? 'bg-rose-600 text-white border-rose-400 shadow-md shadow-rose-500/20' : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10' }}">
+                    <i class="fas fa-times mr-1 text-rose-300"></i> Ditolak
+                </a>
+            </div>
+
+            <form method="GET" action="{{ route('portal.leave.manage') }}" class="flex items-center gap-2 w-full lg:w-auto lg:min-w-[300px]">
+                @if(!empty($currentStatus))
+                    <input type="hidden" name="status" value="{{ $currentStatus }}">
+                @endif
+                <div class="relative flex-1">
+                    <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                    <input type="text"
+                           name="q"
+                           value="{{ $currentSearch }}"
+                           placeholder="Cari nama yang cuti / ID staf..."
+                           class="w-full pl-9 pr-3 py-2 rounded-xl bg-white/10 border border-white/15 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-rose-400 focus:ring-1 focus:ring-rose-400">
+                </div>
+                <button type="submit"
+                        class="px-3.5 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-semibold transition-all shadow-md">
+                    Cari
+                </button>
+                @if(!empty($currentSearch))
+                <a href="{{ route('portal.leave.manage', array_filter(['status' => $currentStatus])) }}"
+                   class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-slate-300 hover:text-white text-xs font-semibold border border-white/10 transition-all">
+                    Reset
+                </a>
+                @endif
+            </form>
         </div>
 
         @php

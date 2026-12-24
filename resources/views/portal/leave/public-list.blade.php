@@ -63,14 +63,37 @@
         @endif
 
         {{-- Sorting & Filter Controls --}}
-        <div class="glass-effect rounded-2xl p-4 border border-white/10 flex flex-wrap items-center justify-between gap-4">
-            <div class="flex items-center gap-2">
+        <div class="glass-effect rounded-2xl p-4 border border-white/10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <form method="GET" action="{{ route('portal.leave.public-list') }}" class="flex items-center gap-2 flex-1 max-w-md">
+                <input type="hidden" name="sort_by" value="{{ $sortBy }}">
+                <input type="hidden" name="sort_dir" value="{{ $sortDir }}">
+                <div class="relative flex-1">
+                    <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+                    <input type="text"
+                           name="q"
+                           value="{{ $search ?? request('q') }}"
+                           placeholder="Cari nama medis / ID staf..."
+                           class="w-full pl-9 pr-3 py-2 rounded-xl bg-white/10 border border-white/15 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-rose-400 focus:ring-1 focus:ring-rose-400">
+                </div>
+                <button type="submit"
+                        class="px-3.5 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-semibold transition-all shadow-md">
+                    Cari
+                </button>
+                @if(!empty($search ?? request('q')))
+                <a href="{{ route('portal.leave.public-list', ['sort_by' => $sortBy, 'sort_dir' => $sortDir]) }}"
+                   class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-slate-300 hover:text-white text-xs font-semibold border border-white/10 transition-all">
+                    Reset
+                </a>
+                @endif
+            </form>
+
+            <div class="flex flex-wrap items-center gap-2">
                 <span class="text-xs text-slate-300 font-semibold flex items-center gap-1.5">
-                    <i class="fas fa-sort text-rose-400"></i> Urutkan Berdasarkan:
+                    <i class="fas fa-sort text-rose-400"></i> Urutkan:
                 </span>
                 
                 {{-- Sort Tanggal Mulai --}}
-                <a href="{{ route('portal.leave.public-list', ['sort_by' => 'start_date', 'sort_dir' => ($sortBy === 'start_date' && $sortDir === 'asc') ? 'desc' : 'asc']) }}"
+                <a href="{{ route('portal.leave.public-list', array_filter(['q' => $search ?? request('q'), 'sort_by' => 'start_date', 'sort_dir' => ($sortBy === 'start_date' && $sortDir === 'asc') ? 'desc' : 'asc'])) }}"
                    class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all flex items-center gap-1.5 {{ $sortBy === 'start_date' ? 'bg-rose-500/30 text-rose-200 border-rose-400' : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10' }}">
                     <span>Tanggal Mulai Cuti</span>
                     @if($sortBy === 'start_date')
@@ -81,7 +104,7 @@
                 </a>
 
                 {{-- Sort Tanggal Selesai --}}
-                <a href="{{ route('portal.leave.public-list', ['sort_by' => 'end_date', 'sort_dir' => ($sortBy === 'end_date' && $sortDir === 'asc') ? 'desc' : 'asc']) }}"
+                <a href="{{ route('portal.leave.public-list', array_filter(['q' => $search ?? request('q'), 'sort_by' => 'end_date', 'sort_dir' => ($sortBy === 'end_date' && $sortDir === 'asc') ? 'desc' : 'asc'])) }}"
                    class="px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all flex items-center gap-1.5 {{ $sortBy === 'end_date' ? 'bg-rose-500/30 text-rose-200 border-rose-400' : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10' }}">
                     <span>Tanggal Selesai Cuti</span>
                     @if($sortBy === 'end_date')
@@ -90,10 +113,10 @@
                         <i class="fas fa-sort text-slate-500 text-[10px]"></i>
                     @endif
                 </a>
-            </div>
 
-            <div class="text-xs text-slate-400">
-                Total Medis Cuti Terdata: <span class="text-white font-bold">{{ $leaves->total() }}</span>
+                <div class="text-xs text-slate-400 ml-1">
+                    Total: <span class="text-white font-bold">{{ $leaves->total() }}</span>
+                </div>
             </div>
         </div>
 
@@ -106,14 +129,14 @@
                             <th class="px-5 py-3.5 text-left">Nama Medis</th>
                             <th class="px-5 py-3.5 text-left">Jabatan</th>
                             <th class="px-5 py-3.5 text-left">
-                                <a href="{{ route('portal.leave.public-list', ['sort_by' => 'start_date', 'sort_dir' => ($sortBy === 'start_date' && $sortDir === 'asc') ? 'desc' : 'asc']) }}"
+                                <a href="{{ route('portal.leave.public-list', array_filter(['q' => $search ?? request('q'), 'sort_by' => 'start_date', 'sort_dir' => ($sortBy === 'start_date' && $sortDir === 'asc') ? 'desc' : 'asc'])) }}"
                                    class="hover:text-rose-300 flex items-center gap-1">
                                     Mulai Cuti
                                     @if($sortBy === 'start_date') <i class="fas fa-chevron-{{ $sortDir === 'asc' ? 'up' : 'down' }} text-[10px] text-rose-400"></i> @endif
                                 </a>
                             </th>
                             <th class="px-5 py-3.5 text-left">
-                                <a href="{{ route('portal.leave.public-list', ['sort_by' => 'end_date', 'sort_dir' => ($sortBy === 'end_date' && $sortDir === 'asc') ? 'desc' : 'asc']) }}"
+                                <a href="{{ route('portal.leave.public-list', array_filter(['q' => $search ?? request('q'), 'sort_by' => 'end_date', 'sort_dir' => ($sortBy === 'end_date' && $sortDir === 'asc') ? 'desc' : 'asc'])) }}"
                                    class="hover:text-rose-300 flex items-center gap-1">
                                     Selesai Cuti
                                     @if($sortBy === 'end_date') <i class="fas fa-chevron-{{ $sortDir === 'asc' ? 'up' : 'down' }} text-[10px] text-rose-400"></i> @endif

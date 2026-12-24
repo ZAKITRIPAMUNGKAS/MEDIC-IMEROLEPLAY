@@ -1085,15 +1085,15 @@ class DashboardController extends Controller
                     ['label' => 'Total Rekam Operasi', 'current' => $userTotalOperations, 'target' => max(1, $userTotalOperations), 'met' => true],
                 ];
             } elseif ($currentMedicName === 'co_ass' || ($promotionTargetRole && in_array($promotionTargetRole->name, ['dokter_umum', 'dokter']))) {
-                // Co-Ass ke Dokter Umum: 5 DPJP Minor & 5 Asisten Mayor
-                $opTargetTotal = 10;
-                $opTargetDone = min(5, $dpjpMinor) + min(5, $assistantMayor);
+                // Co-Ass ke Dokter Umum: 5 DPJP Minor & 3 Asisten Mayor
+                $opTargetTotal = 8;
+                $opTargetDone = min(5, $dpjpMinor) + min(3, $assistantMayor);
                 $opPercent = round(($opTargetDone / $opTargetTotal) * 100);
-                $opMet = ($dpjpMinor >= 5 && $assistantMayor >= 5);
+                $opMet = ($dpjpMinor >= 5 && $assistantMayor >= 3);
                 $opSummaryLabel = $opMet ? 'Memenuhi Syarat Operasi' : 'Belum Memenuhi Kuota';
                 $opRequirements = [
                     ['label' => 'DPJP Minor', 'current' => $dpjpMinor, 'target' => 5, 'met' => $dpjpMinor >= 5],
-                    ['label' => 'Asisten Mayor', 'current' => $assistantMayor, 'target' => 5, 'met' => $assistantMayor >= 5],
+                    ['label' => 'Asisten Mayor', 'current' => $assistantMayor, 'target' => 3, 'met' => $assistantMayor >= 3],
                     ['label' => 'Sertifikat PND', 'current' => $hasOpCert ? 'Ada' : 'Belum', 'target' => 'Ada', 'met' => $hasOpCert],
                 ];
             } elseif ($currentMedicName === 'perawat' || ($promotionTargetRole && in_array($promotionTargetRole->name, ['co_ass', 'coass']))) {
