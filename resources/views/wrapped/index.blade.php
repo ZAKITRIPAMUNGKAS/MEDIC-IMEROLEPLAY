@@ -830,23 +830,23 @@
                         </p>
                     </div>
 
-                    <!-- Admin Reminder Message -->
+                    <!-- AFFDigital Message -->
                     <div class="glass-panel p-6 rounded-2xl mb-10 border border-yellow-500/20 motion" data-delay="950">
                         <div class="flex items-center gap-3 mb-3">
                             <div
                                 class="w-10 h-10 rounded-full bg-gradient-to-br from-yellow-400 to-orange-500 flex items-center justify-center text-lg">
-                                ⚠️
+                                ✨
                             </div>
                             <div class="text-left">
-                                <div class="text-xs text-yellow-400 font-bold uppercase tracking-wider">From Admin</div>
-                                <div class="text-sm text-white/60">Reminder Penting!</div>
+                                <div class="text-xs text-yellow-400 font-bold uppercase tracking-wider">From AFFDigital</div>
+                                <div class="text-sm text-white/60">Apresiasi & Semangat!</div>
                             </div>
                         </div>
                         <p class="text-sm text-white/80 leading-relaxed text-left">
-                            Jangan lupa check out setelah off duty, nanti dimarahin admin zoel 😤
+                            Terima kasih atas dedikasi dan kerja keras seluruh tim medis sepanjang tahun ini. Tetap semangat melayani, jaga kekompakan, dan terus berkarya bersama! 🚀
                         </p>
                         <p class="text-right text-xs font-mono text-yellow-400/70 mt-3">
-                            — Zoel Lysander
+                            — AFFDigital
                         </p>
                     </div>
 
