@@ -369,7 +369,7 @@
 
             <div>
                 <label class="block text-xs font-semibold text-sky-200 mb-1.5">Mulai Tanggal</label>
-                <input type="date" name="started_at" value="{{ now()->format('Y-m-d') }}"
+                <input type="date" name="started_at" value="{{ $fund->isActive() ? now()->format('Y-m-d') : ($fund->started_at?->format('Y-m-d') ?? now()->format('Y-m-d')) }}"
                     class="w-full bg-white/10 text-white border border-white/20 rounded-lg px-3.5 py-2.5 text-sm">
             </div>
 

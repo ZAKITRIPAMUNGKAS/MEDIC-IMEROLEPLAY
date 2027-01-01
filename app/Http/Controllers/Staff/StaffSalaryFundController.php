@@ -103,7 +103,7 @@ class StaffSalaryFundController extends Controller
             ? ($metrics['allocated_amount'] - $metrics['total_spent'] - $distributedAmount)
             : 0;
 
-        $canDistribute = ($isRecipient || $user->isAdmin()) && $fund->isActive();
+        $canDistribute = $isRecipient || $user->isAdmin();
 
         $eligibleRecipients = $canDistribute
             ? User::where('is_active', true)
@@ -185,7 +185,7 @@ class StaffSalaryFundController extends Controller
             'amount' => (int) $validated['amount'],
             'started_at' => $startedAt,
             'ended_at' => $fund->ended_at,
-            'status' => SalaryFundAllocation::STATUS_ACTIVE,
+            'status' => $fund->status ?? SalaryFundAllocation::STATUS_ACTIVE,
             'notes' => $validated['notes'] ?? "Dibagikan dari sesi: {$fund->title}",
         ];
 
