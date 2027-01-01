@@ -1782,18 +1782,42 @@
                         @endif
 
                         {{-- Gaji Dropdown --}}
+                        @php
+                            $navUnreadFundsCount = 0;
+                            try {
+                                if (\Illuminate\Support\Facades\Schema::hasTable('salary_fund_allocations')) {
+                                    \App\Models\SalaryFundAllocation::ensureExtendedColumns();
+                                    $navUnreadFundsCount = \App\Models\SalaryFundAllocation::where('recipient_id', auth()->id())
+                                        ->whereNull('recipient_seen_at')
+                                        ->count();
+                                }
+                            } catch (\Throwable $e) {
+                                $navUnreadFundsCount = 0;
+                            }
+                        @endphp
 
                         <div class="relative group">
-                            <button class="inline-flex items-center gap-1.5 h-9 px-3 bg-white/10 hover:bg-white/20 text-white text-xs font-medium rounded-lg border border-white/20 transition-all duration-200 whitespace-nowrap">
+                            <button class="relative inline-flex items-center gap-1.5 h-9 px-3 bg-white/10 hover:bg-white/20 text-white text-xs font-medium rounded-lg border border-white/20 transition-all duration-200 whitespace-nowrap">
                                 <i class="fas fa-wallet text-sm text-emerald-300"></i>
                                 <span>Gaji</span>
+                                @if($navUnreadFundsCount > 0)
+                                    <span class="inline-flex items-center justify-center min-w-[18px] h-4 px-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black animate-pulse">{{ $navUnreadFundsCount }}</span>
+                                @endif
                                 <i class="fas fa-chevron-down text-[9px] opacity-60"></i>
                             </button>
-                            <div class="absolute right-0 top-full mt-2 w-52 bg-white rounded-xl shadow-2xl border border-gray-100 opacity-0 invisible group-hover:opacity-100 group-hover:visible translate-y-1 group-hover:translate-y-0 transition-all duration-200 z-[9999] dropdown-scrollable" style="max-height: calc(100vh - 110px) !important; max-height: calc(100dvh - 110px) !important; overflow-y: auto !important; overflow-x: hidden !important; -webkit-overflow-scrolling: touch !important; overscroll-behavior: contain !important;">
+                            <div class="absolute right-0 top-full mt-2 w-56 bg-white rounded-xl shadow-2xl border border-gray-100 opacity-0 invisible group-hover:opacity-100 group-hover:visible translate-y-1 group-hover:translate-y-0 transition-all duration-200 z-[9999] dropdown-scrollable" style="max-height: calc(100vh - 110px) !important; max-height: calc(100dvh - 110px) !important; overflow-y: auto !important; overflow-x: hidden !important; -webkit-overflow-scrolling: touch !important; overscroll-behavior: contain !important;">
                                 <div class="px-3 pt-2.5 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-gray-400 border-b border-gray-100">Penggajian</div>
                                 <div class="py-1">
                                     <a href="{{ route('staff.payroll.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-50 transition-colors">
                                         <i class="fas fa-money-bill-wave w-4 text-emerald-500 text-sm"></i> Gaji Saya
+                                    </a>
+                                    <a href="{{ route('staff.salary-funds.index') }}" class="flex items-center justify-between gap-2 px-3 py-2 text-sm font-medium text-sky-700 hover:bg-sky-50 transition-colors">
+                                        <span class="flex items-center gap-2.5">
+                                            <i class="fas fa-hand-holding-usd w-4 text-sky-500 text-sm"></i> Tracking Gaji
+                                        </span>
+                                        @if($navUnreadFundsCount > 0)
+                                            <span class="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black animate-pulse">{{ $navUnreadFundsCount }} Baru</span>
+                                        @endif
                                     </a>
                                     @if(auth()->user()->hasPermission('manage_payroll'))
                                         <div class="my-1 border-t border-gray-100"></div>
@@ -1944,6 +1968,16 @@
                             class="flex items-center gap-3 text-slate-200 hover:text-white hover:bg-white/10 px-3 py-2 rounded-xl text-sm font-medium transition-colors">
                             <i class="fas fa-money-bill-wave w-5 text-emerald-400 text-sm"></i>
                             <span>Gaji Saya</span>
+                        </a>
+                        <a href="{{ route('staff.salary-funds.index') }}"
+                            class="flex items-center justify-between gap-3 text-slate-200 hover:text-white hover:bg-white/10 px-3 py-2 rounded-xl text-sm font-medium transition-colors">
+                            <span class="flex items-center gap-3">
+                                <i class="fas fa-hand-holding-usd w-5 text-sky-400 text-sm"></i>
+                                <span>Tracking Gaji</span>
+                            </span>
+                            @if(!empty($navUnreadFundsCount) && $navUnreadFundsCount > 0)
+                                <span class="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black animate-pulse">{{ $navUnreadFundsCount }} Baru</span>
+                            @endif
                         </a>
 
                         @if(auth()->user()->hasPermission('manage_payroll'))

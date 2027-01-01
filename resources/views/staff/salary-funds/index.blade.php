@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Dana Gaji Diterima - Portal Medis iMe Roleplay')
+@section('title', 'Tracking Gaji - Portal Medis iMe Roleplay')
 
 @section('content')
 <div class="relative min-h-screen py-8 px-4 sm:px-6 lg:px-8">
@@ -14,9 +14,9 @@
                 <div>
                     <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/30 text-emerald-200 text-xs font-semibold mb-2">
                         <i class="fas fa-hand-holding-usd"></i>
-                        <span>Notifikasi &amp; Rincian Dana</span>
+                        <span>Tracking Gaji &amp; Rincian Dana</span>
                     </div>
-                    <h1 class="text-2xl sm:text-3xl font-bold text-white">Dana Gaji yang Anda Terima</h1>
+                    <h1 class="text-2xl sm:text-3xl font-bold text-white">Tracking Gaji</h1>
                     <p class="text-sky-200 text-sm mt-1">
                         Pantau nominal dana yang diberikan kepada Anda, rincian pemakaian gaji per periode, serta sisa dananya.
                     </p>

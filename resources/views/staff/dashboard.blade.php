@@ -1022,6 +1022,9 @@
                             <div class="flex items-center gap-3">
                                 <i class="fa-solid fa-wallet w-4 text-center text-emerald-400"></i>
                                 <span>Gaji & Keuangan</span>
+                                @if(!empty($unreadSalaryFundsCount) && $unreadSalaryFundsCount > 0)
+                                    <span class="inline-flex items-center justify-center min-w-[18px] h-4 bg-amber-400 text-slate-950 text-[9px] font-black px-1.5 rounded-full animate-pulse">{{ $unreadSalaryFundsCount }}</span>
+                                @endif
                             </div>
                             <i id="gajiArrow" class="fa-solid fa-chevron-down text-[10px] text-sky-300 transition-transform duration-200 -rotate-90"></i>
                         </button>
@@ -1029,6 +1032,15 @@
                             <a href="{{ route('staff.payroll.index') }}" class="sidebar-sublink">
                                 <i class="fa-solid fa-money-bill-wave w-4 text-center text-emerald-400"></i>
                                 <span>Gaji Saya</span>
+                            </a>
+                            <a href="{{ route('staff.salary-funds.index') }}" class="sidebar-sublink justify-between">
+                                <span class="flex items-center gap-2.5">
+                                    <i class="fa-solid fa-hand-holding-dollar w-4 text-center text-sky-400"></i>
+                                    <span>Tracking Gaji</span>
+                                </span>
+                                @if(!empty($unreadSalaryFundsCount) && $unreadSalaryFundsCount > 0)
+                                    <span class="inline-flex items-center justify-center min-w-[18px] h-4 bg-amber-400 text-slate-950 text-[9px] font-black px-1.5 rounded-full animate-pulse">{{ $unreadSalaryFundsCount }} Baru</span>
+                                @endif
                             </a>
                             @if(auth()->user()->hasPermission('manage_payroll'))
                                 <div class="pt-1.5 pb-0.5 px-2 border-t border-sky-800/40 mt-1">
@@ -1043,6 +1055,10 @@
                                     <span>Atur Gaji</span>
                                 </a>
                                 @if(auth()->user()->isAdmin())
+                                    <a href="{{ route('admin.salary-logs.index') }}" class="sidebar-sublink">
+                                        <i class="fa-solid fa-receipt w-4 text-center text-amber-400"></i>
+                                        <span>Log Uang Gaji</span>
+                                    </a>
                                     <a href="{{ route('admin.reimbursements.index') }}" class="sidebar-sublink">
                                         <i class="fa-solid fa-file-invoice-dollar w-4 text-center text-emerald-400"></i>
                                         <span>Reimbursement</span>
