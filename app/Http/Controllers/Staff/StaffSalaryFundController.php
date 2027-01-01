@@ -218,8 +218,8 @@ class StaffSalaryFundController extends Controller
             abort(404);
         }
 
-        if ((int) $fund->recipient_id !== (int) $user->id && !$user->isAdmin()) {
-            abort(403, 'Anda tidak memiliki izin menghapus pembagian dana ini.');
+        if (!$user->isAdmin()) {
+            abort(403, 'Hanya Administrator yang dapat menghapus pembagian dana.');
         }
 
         $targetName = $subFund->recipient?->name ?? 'player';

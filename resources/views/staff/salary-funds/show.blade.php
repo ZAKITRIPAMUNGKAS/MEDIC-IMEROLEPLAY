@@ -228,7 +228,7 @@
                                        class="text-xs font-semibold text-sky-300 hover:text-white transition">
                                         <i class="fas fa-eye mr-1"></i>Lihat Rincian
                                     </a>
-                                    @if($canDistribute)
+                                    @if(auth()->user()->isAdmin())
                                         <form method="POST" action="{{ route('staff.salary-funds.sub.destroy', [$fund, $sub]) }}"
                                               onsubmit="return confirm('Hapus catatan pembagian dana ke {{ addslashes($sub->recipient?->name ?? 'player') }}?');">
                                             @csrf
