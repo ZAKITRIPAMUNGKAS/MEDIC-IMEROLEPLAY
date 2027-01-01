@@ -18,11 +18,18 @@ class WrappedController extends Controller
     public function show(Request $request, $year = null)
     {
         $user = auth()->user();
-        $year = $year ?? now()->year;
+        $year = (int) ($year ?? now()->year);
 
-        // Cache wrapped statistics for 24 hours
-        $stats = Cache::remember("wrapped_{$user->id}_{$year}", 86400, function () use ($user, $year) {
-            return $this->calculateStatistics($user, $year);
+        [$startDate, $endDate, $isRollingYear] = $this->resolveDateRange($year);
+
+        $cacheKey = "wrapped_v2_{$user->id}_{$year}_" . now()->toDateString();
+        if ($request->boolean('refresh')) {
+            Cache::forget($cacheKey);
+        }
+
+        // Cache wrapped statistics for 1 hour (auto-refreshes daily for rolling 1-year window)
+        $stats = Cache::remember($cacheKey, 3600, function () use ($user, $startDate, $endDate, $isRollingYear, $year) {
+            return $this->calculateStatistics($user, $startDate, $endDate, $isRollingYear, $year);
         });
 
         // Get a random inspirational quote (not cached, changes each view)
@@ -37,107 +44,186 @@ class WrappedController extends Controller
     }
 
     /**
-     * Calculate all statistics for the user
+     * Resolve the 1-year date range:
+     * - For current/future year: full 12 months rolling back from today
+     * - For explicit past year: full calendar year Jan 1 - Dec 31
      */
-    private function calculateStatistics($user, $year)
+    private function resolveDateRange(int $year): array
     {
-        // 1. Total Working Hours (in hours, decimal)
-        $totalSeconds = Attendance::where('user_id', $user->id)
-            ->whereYear('work_date', $year)
+        $now = now();
+
+        if ($year >= $now->year) {
+            $endDate = $now->copy()->endOfDay();
+            $startDate = $now->copy()->subYear()->startOfDay();
+            return [$startDate, $endDate, true];
+        }
+
+        $startDate = Carbon::create($year, 1, 1, 0, 0, 0)->startOfDay();
+        $endDate = Carbon::create($year, 12, 31, 23, 59, 59)->endOfDay();
+        return [$startDate, $endDate, false];
+    }
+
+    /**
+     * Calculate all statistics for the user across the full 1-year window
+     */
+    private function calculateStatistics($user, Carbon $startDate, Carbon $endDate, bool $isRollingYear, int $year)
+    {
+        $startDateStr = $startDate->toDateString();
+        $endDateStr = $endDate->toDateString();
+
+        // 1. Fetch all valid attendance rows in the 1-year window in a single DB-agnostic query
+        $attendances = Attendance::where('user_id', $user->id)
+            ->whereBetween('work_date', [$startDateStr, $endDateStr])
             ->valid()
-            ->sum('session_duration');
+            ->get(['work_date', 'clock_in', 'session_duration']);
+
+        $totalSeconds = 0;
+        $uniqueDates = [];
+        $monthTotals = []; // 'Y-m' => seconds
+        $dayCounts = [];   // 1 (Sunday) .. 7 (Saturday) => count
+        $hourCounts = [];  // 0 .. 23 => count
+
+        foreach ($attendances as $att) {
+            $duration = max(0, (int) ($att->session_duration ?? 0));
+            $totalSeconds += $duration;
+
+            if ($att->work_date) {
+                $workDate = $att->work_date instanceof Carbon
+                    ? $att->work_date
+                    : Carbon::parse($att->work_date);
+
+                $dateKey = $workDate->toDateString();
+                $uniqueDates[$dateKey] = true;
+
+                $monthKey = $workDate->format('Y-m');
+                $monthTotals[$monthKey] = ($monthTotals[$monthKey] ?? 0) + $duration;
+
+                // Match MySQL DAYOFWEEK (1 = Sunday, 2 = Monday, ..., 7 = Saturday)
+                $dayOfWeek = $workDate->dayOfWeek + 1;
+                $dayCounts[$dayOfWeek] = ($dayCounts[$dayOfWeek] ?? 0) + 1;
+            }
+
+            if ($att->clock_in) {
+                $clockIn = $att->clock_in instanceof Carbon
+                    ? $att->clock_in
+                    : Carbon::parse($att->clock_in);
+                $hour = (int) $clockIn->hour;
+                $hourCounts[$hour] = ($hourCounts[$hour] ?? 0) + 1;
+            }
+        }
 
         $totalHours = round($totalSeconds / 3600, 1);
-
-        // 2. Total Patients Processed
-        $totalPatients = MedicalForm::where('processed_by', $user->id)
-            ->whereYear('processed_at', $year)
-            ->whereNotNull('processed_at')
-            ->count();
-
-        // 3. Total Salary Earned
-        $totalSalary = Payroll::where('user_id', $user->id)
-            ->whereYear('period_start', $year)
-            ->where('status', 'paid')
-            ->sum('calculated_salary');
-
-        // 4. Busiest Month
-        $busiestMonthData = Attendance::where('user_id', $user->id)
-            ->whereYear('work_date', $year)
-            ->valid()
-            ->selectRaw('MONTH(work_date) as month, SUM(session_duration) as total')
-            ->groupBy('month')
-            ->orderByDesc('total')
-            ->first();
-
-        $busiestMonth = $busiestMonthData ? [
-            'month' => $busiestMonthData->month,
-            'name' => Carbon::create()->month($busiestMonthData->month)->translatedFormat('F'),
-            'hours' => round($busiestMonthData->total / 3600, 1)
-        ] : null;
-
-        // 5. Most Active Day of Week
-        $mostActiveDayData = Attendance::where('user_id', $user->id)
-            ->whereYear('work_date', $year)
-            ->valid()
-            ->selectRaw('DAYOFWEEK(work_date) as day_of_week, COUNT(*) as count')
-            ->groupBy('day_of_week')
-            ->orderByDesc('count')
-            ->first();
-
-        $mostActiveDay = $mostActiveDayData ? [
-            'day' => $mostActiveDayData->day_of_week,
-            'name' => $this->getDayName($mostActiveDayData->day_of_week),
-            'count' => $mostActiveDayData->count
-        ] : null;
-
-        // 6. Most Active Time (Hour of day)
-        $mostActiveHourData = Attendance::where('user_id', $user->id)
-            ->whereYear('work_date', $year)
-            ->valid()
-            ->selectRaw('HOUR(clock_in) as hour, COUNT(*) as count')
-            ->groupBy('hour')
-            ->orderByDesc('count')
-            ->first();
-
-        $mostActiveHour = $mostActiveHourData ? [
-            'hour' => $mostActiveHourData->hour,
-            'formatted' => sprintf('%02d:00', $mostActiveHourData->hour),
-            'count' => $mostActiveHourData->count
-        ] : null;
-
-        // 7. Total Sessions/Days Worked
-        $totalSessions = Attendance::where('user_id', $user->id)
-            ->whereYear('work_date', $year)
-            ->valid()
-            ->count();
-
-        $totalDaysWorked = Attendance::where('user_id', $user->id)
-            ->whereYear('work_date', $year)
-            ->valid()
-            ->distinct('work_date')
-            ->count('work_date');
-
-        // 8. Average Hours Per Day
+        $totalSessions = $attendances->count();
+        $totalDaysWorked = count($uniqueDates);
         $averageHoursPerDay = $totalDaysWorked > 0 ? round($totalHours / $totalDaysWorked, 1) : 0;
 
-        // 9. Calculate Badge/Title
+        // 2. Busiest Month & 12-Month Breakdown
+        $busiestMonth = null;
+        if (!empty($monthTotals)) {
+            arsort($monthTotals);
+            $topMonthKey = array_key_first($monthTotals);
+            $topSeconds = $monthTotals[$topMonthKey];
+            $topCarbon = Carbon::createFromFormat('Y-m', $topMonthKey)->startOfMonth();
+
+            $busiestMonth = [
+                'key' => $topMonthKey,
+                'month' => (int) $topCarbon->month,
+                'year' => (int) $topCarbon->year,
+                'name' => $this->getMonthName((int) $topCarbon->month) . ' ' . $topCarbon->year,
+                'short_name' => $this->getMonthName((int) $topCarbon->month),
+                'hours' => round($topSeconds / 3600, 1),
+            ];
+        }
+
+        // Build ordered 12-month timeline for chart
+        $monthlyBreakdown = [];
+        $cursor = $endDate->copy()->startOfMonth()->subMonths(11);
+        $maxMonthHours = 0;
+        for ($i = 0; $i < 12; $i++) {
+            $mKey = $cursor->format('Y-m');
+            $hrs = round(($monthTotals[$mKey] ?? 0) / 3600, 1);
+            if ($hrs > $maxMonthHours) {
+                $maxMonthHours = $hrs;
+            }
+            $monthlyBreakdown[] = [
+                'key' => $mKey,
+                'label' => $this->getMonthShortName((int) $cursor->month),
+                'full_label' => $this->getMonthShortName((int) $cursor->month) . ' ' . $cursor->format('y'),
+                'hours' => $hrs,
+                'is_peak' => $busiestMonth && $busiestMonth['key'] === $mKey && $hrs > 0,
+            ];
+            $cursor->addMonth();
+        }
+        foreach ($monthlyBreakdown as &$mItem) {
+            $mItem['percent'] = $maxMonthHours > 0
+                ? max($mItem['hours'] > 0 ? 10 : 4, (int) round(($mItem['hours'] / $maxMonthHours) * 100))
+                : 4;
+        }
+        unset($mItem);
+
+        // 3. Most Active Day of Week
+        $mostActiveDay = null;
+        if (!empty($dayCounts)) {
+            arsort($dayCounts);
+            $topDay = (int) array_key_first($dayCounts);
+            $mostActiveDay = [
+                'day' => $topDay,
+                'name' => $this->getDayName($topDay),
+                'count' => $dayCounts[$topDay],
+            ];
+        }
+
+        // 4. Most Active Hour of Day
+        $mostActiveHour = null;
+        if (!empty($hourCounts)) {
+            arsort($hourCounts);
+            $topHour = (int) array_key_first($hourCounts);
+            $mostActiveHour = [
+                'hour' => $topHour,
+                'formatted' => sprintf('%02d:00', $topHour),
+                'count' => $hourCounts[$topHour],
+            ];
+        }
+
+        // 5. Total Patients Processed in the 1-year window
+        $totalPatients = MedicalForm::where('processed_by', $user->id)
+            ->whereNotNull('processed_at')
+            ->whereBetween('processed_at', [$startDate, $endDate])
+            ->count();
+
+        // 6. Total Salary Earned in the 1-year window
+        $totalSalary = Payroll::where('user_id', $user->id)
+            ->where('status', 'paid')
+            ->whereBetween('period_start', [$startDateStr, $endDateStr])
+            ->sum('calculated_salary');
+
+        // 7. Calculate Badge/Title
         $badge = $this->calculateBadge($totalHours, $totalPatients, $mostActiveDay, $mostActiveHour);
 
-        // 10. Most Common Form Type (if applicable)
+        // 8. Most Common Form Type in the 1-year window
         $mostCommonFormType = MedicalForm::where('processed_by', $user->id)
-            ->whereYear('processed_at', $year)
             ->whereNotNull('processed_at')
+            ->whereBetween('processed_at', [$startDate, $endDate])
             ->selectRaw('form_type, COUNT(*) as count')
             ->groupBy('form_type')
             ->orderByDesc('count')
             ->first();
 
+        $periodLabel = $this->getMonthShortName((int) $startDate->month) . ' ' . $startDate->year
+            . ' – '
+            . $this->getMonthShortName((int) $endDate->month) . ' ' . $endDate->year;
+
         return [
+            'period_start' => $startDateStr,
+            'period_end' => $endDateStr,
+            'period_label' => $periodLabel,
+            'period_badge' => $isRollingYear ? '12 Bulan Terakhir' : "Tahun {$year}",
+            'is_rolling_year' => $isRollingYear,
             'total_hours' => $totalHours,
             'total_patients' => $totalPatients,
             'total_salary' => $totalSalary,
             'busiest_month' => $busiestMonth,
+            'monthly_breakdown' => $monthlyBreakdown,
             'most_active_day' => $mostActiveDay,
             'most_active_hour' => $mostActiveHour,
             'total_sessions' => $totalSessions,
@@ -150,6 +236,34 @@ class WrappedController extends Controller
                 'formatted' => ucwords(str_replace('_', ' ', $mostCommonFormType->form_type))
             ] : null,
         ];
+    }
+
+    /**
+     * Indonesian full month name
+     */
+    private function getMonthName(int $month): string
+    {
+        $months = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+
+        return $months[$month] ?? 'Unknown';
+    }
+
+    /**
+     * Indonesian short month name
+     */
+    private function getMonthShortName(int $month): string
+    {
+        $months = [
+            1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr',
+            5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu',
+            9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des',
+        ];
+
+        return $months[$month] ?? 'N/A';
     }
 
     /**
