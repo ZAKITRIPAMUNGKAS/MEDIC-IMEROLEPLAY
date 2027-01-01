@@ -513,3 +513,77 @@
         font-size: 1rem;
     }
 }
+
+/* ================================================================
+   Global UI Polish & Compatibility Utilities
+   ================================================================ */
+
+/* Tailwind v4 shadow-xs compatibility (used across dashboard & portal) */
+.shadow-xs {
+    box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.12);
+}
+
+/* Prevent accidental horizontal page wobble while preserving position: sticky */
+body {
+    overflow-x: clip;
+}
+
+/* Crisp calendar/clock picker icons on dark-themed date & time inputs */
+input[type="date"],
+input[type="datetime-local"],
+input[type="month"],
+input[type="week"],
+input[type="time"] {
+    color-scheme: dark;
+}
+
+/* Keep native light controls inside white cards / light containers readable */
+.bg-white input[type="date"],
+.bg-white input[type="datetime-local"],
+.bg-white input[type="month"],
+.bg-white input[type="week"],
+.bg-white input[type="time"],
+.appointment-card input[type="date"],
+.appointment-card input[type="datetime-local"],
+.appointment-card input[type="month"],
+.appointment-card input[type="week"],
+.appointment-card input[type="time"] {
+    color-scheme: light;
+}
+
+/* Smooth horizontal scrolling with subtle dark scrollbars for tables */
+.table-responsive,
+.overflow-x-auto {
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(56, 189, 248, 0.35) rgba(15, 23, 42, 0.3);
+}
+
+.table-responsive::-webkit-scrollbar,
+.overflow-x-auto::-webkit-scrollbar {
+    height: 7px;
+    width: 7px;
+}
+
+.table-responsive::-webkit-scrollbar-track,
+.overflow-x-auto::-webkit-scrollbar-track {
+    background: rgba(15, 23, 42, 0.3);
+    border-radius: 9999px;
+}
+
+.table-responsive::-webkit-scrollbar-thumb,
+.overflow-x-auto::-webkit-scrollbar-thumb {
+    background: rgba(56, 189, 248, 0.38);
+    border-radius: 9999px;
+}
+
+.table-responsive::-webkit-scrollbar-thumb:hover,
+.overflow-x-auto::-webkit-scrollbar-thumb:hover {
+    background: rgba(56, 189, 248, 0.65);
+}
+
+/* Improve contrast on legacy glass inputs */
+input::placeholder,
+textarea::placeholder {
+    opacity: 0.72;
+}

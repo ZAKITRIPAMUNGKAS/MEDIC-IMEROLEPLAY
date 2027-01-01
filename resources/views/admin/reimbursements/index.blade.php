@@ -69,20 +69,20 @@
             </div>
 
             {{-- Filters --}}
-        <div class="glass-effect rounded-lg p-6 mb-6">
+        <div class="glass-effect rounded-2xl p-6 mb-6">
             <form method="GET" action="{{ route('admin.reimbursements.index') }}" class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div>
                     <label class="block text-sky-200 text-sm font-medium mb-2">Minggu</label>
-                    <input type="week" name="week" value="{{ request('week') }}" 
-                        class="w-full px-4 py-2 rounded-lg bg-white bg-opacity-10 border border-white border-opacity-20 text-white placeholder-gray-400 focus:outline-none focus:border-sky-400"
+                    <input type="week" name="week" value="{{ request('week') }}"
+                        class="w-full px-4 py-2.5 rounded-xl bg-slate-900/75 border border-sky-400/35 text-white placeholder-slate-400 focus:outline-none focus:border-sky-400"
                         placeholder="Pilih minggu">
                 </div>
                 <div>
                     <label class="block text-sky-200 text-sm font-medium mb-2">Manager</label>
-                    <select name="manager_id" class="w-full px-4 py-2 rounded-lg bg-white bg-opacity-10 border border-white border-opacity-20 text-white focus:outline-none focus:border-sky-400">
-                        <option value="">Semua Manager</option>
+                    <select name="manager_id" class="w-full px-4 py-2.5 rounded-xl bg-slate-900/75 border border-sky-400/35 text-white focus:outline-none focus:border-sky-400">
+                        <option value="" class="bg-slate-800 text-white">Semua Manager</option>
                         @foreach($managers as $manager)
-                            <option value="{{ $manager->id }}" {{ request('manager_id') == $manager->id ? 'selected' : '' }}>
+                            <option value="{{ $manager->id }}" class="bg-slate-800 text-white" {{ request('manager_id') == $manager->id ? 'selected' : '' }}>
                                 {{ $manager->name }}
                             </option>
                         @endforeach
@@ -90,17 +90,17 @@
                 </div>
                 <div>
                     <label class="block text-sky-200 text-sm font-medium mb-2">Status</label>
-                    <select name="status" class="w-full px-4 py-2 rounded-lg bg-white bg-opacity-10 border border-white border-opacity-20 text-white focus:outline-none focus:border-sky-400">
-                        <option value="">Semua Status</option>
-                        <option value="pending" {{ request('status') == 'pending' ? 'selected' : '' }}>Pending</option>
-                        <option value="reimbursed" {{ request('status') == 'reimbursed' ? 'selected' : '' }}>Reimbursed</option>
+                    <select name="status" class="w-full px-4 py-2.5 rounded-xl bg-slate-900/75 border border-sky-400/35 text-white focus:outline-none focus:border-sky-400">
+                        <option value="" class="bg-slate-800 text-white">Semua Status</option>
+                        <option value="pending" class="bg-slate-800 text-white" {{ request('status') == 'pending' ? 'selected' : '' }}>Pending</option>
+                        <option value="reimbursed" class="bg-slate-800 text-white" {{ request('status') == 'reimbursed' ? 'selected' : '' }}>Reimbursed</option>
                     </select>
                 </div>
                 <div class="md:col-span-3 flex gap-2">
-                    <button type="submit" class="bg-sky-500 bg-opacity-80 hover:bg-opacity-100 text-white px-6 py-2 rounded-lg font-medium transition-all">
+                    <button type="submit" class="inline-flex items-center justify-center bg-sky-500 hover:bg-sky-400 text-white px-6 py-2.5 rounded-xl font-semibold transition-all shadow">
                         <i class="fas fa-filter mr-2"></i>Filter
                     </button>
-                    <a href="{{ route('admin.reimbursements.index') }}" class="bg-gray-500 bg-opacity-50 hover:bg-opacity-70 text-white px-6 py-2 rounded-lg font-medium transition-all">
+                    <a href="{{ route('admin.reimbursements.index') }}" class="inline-flex items-center justify-center bg-slate-800/80 hover:bg-slate-700 border border-white/15 text-white px-6 py-2.5 rounded-xl font-medium transition-all">
                         <i class="fas fa-times mr-2"></i>Clear
                     </a>
                 </div>

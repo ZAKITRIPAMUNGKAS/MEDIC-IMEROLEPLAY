@@ -47,35 +47,35 @@
 
                 <!-- Filter Section -->
                 <form method="GET" action="{{ route('admin.attendance-reports.index') }}"
-                    class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-end">
                     <div>
-                        <label class="block text-sm font-medium text-gray-300 mb-2">Tanggal Mulai</label>
+                        <label class="block text-sm font-medium text-sky-200 mb-2">Tanggal Mulai</label>
                         <input type="date" name="date_from" value="{{ $filters['date_from'] ?? '' }}"
-                            class="w-full bg-white/30 backdrop-blur-xl text-white border-2 border-sky-400/40 rounded-lg px-4 py-3 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 text-sm shadow-xl">
+                            class="w-full bg-slate-900/70 text-white border border-sky-400/35 rounded-lg px-4 py-3 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 text-sm shadow-md">
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-gray-300 mb-2">Tanggal Selesai</label>
+                        <label class="block text-sm font-medium text-sky-200 mb-2">Tanggal Selesai</label>
                         <input type="date" name="date_to" value="{{ $filters['date_to'] ?? '' }}"
-                            class="w-full bg-white/30 backdrop-blur-xl text-white border-2 border-sky-400/40 rounded-lg px-4 py-3 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 text-sm shadow-xl">
+                            class="w-full bg-slate-900/70 text-white border border-sky-400/35 rounded-lg px-4 py-3 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 text-sm shadow-md">
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-gray-300 mb-2">Cari Staf</label>
+                        <label class="block text-sm font-medium text-sky-200 mb-2">Cari Staf</label>
                         <input type="text" name="q" value="{{ request('q') }}" placeholder="Nama staf..."
-                            class="w-full bg-white/30 backdrop-blur-xl text-white border-2 border-sky-400/40 rounded-lg px-4 py-3 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 text-sm shadow-xl">
+                            class="w-full bg-slate-900/70 text-white placeholder-slate-400 border border-sky-400/35 rounded-lg px-4 py-3 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 text-sm shadow-md">
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-gray-300 mb-2">Status</label>
+                        <label class="block text-sm font-medium text-sky-200 mb-2">Status</label>
                         <select name="clock_in_only"
-                            class="w-full bg-white/30 backdrop-blur-xl text-white border-2 border-sky-400/40 rounded-lg px-4 py-3 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 appearance-none text-sm shadow-xl">
+                            class="w-full bg-slate-900/70 text-white border border-sky-400/35 rounded-lg px-4 py-3 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 appearance-none text-sm shadow-md">
                             <option value="" class="bg-slate-800 text-slate-100">Semua</option>
                             <option value="1" @selected(request('clock_in_only') == '1') class="bg-slate-800 text-slate-100">
                                 Hanya yang Masih Clock In</option>
                         </select>
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-gray-300 mb-2">Hospital</label>
+                        <label class="block text-sm font-medium text-sky-200 mb-2">Hospital</label>
                         <select name="hospital"
-                            class="w-full bg-white/30 backdrop-blur-xl text-white border-2 border-sky-400/40 rounded-lg px-4 py-3 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 appearance-none text-sm shadow-xl">
+                            class="w-full bg-slate-900/70 text-white border border-sky-400/35 rounded-lg px-4 py-3 focus:ring-2 focus:ring-sky-400 focus:border-sky-400 appearance-none text-sm shadow-md">
                             <option value="" class="bg-slate-800 text-slate-100">Semua Hospital</option>
                             <option value="alta" @selected(request('hospital') == 'alta') class="bg-slate-800 text-slate-100">
                                 Alta Hospital</option>
@@ -83,13 +83,13 @@
                                 Roxwood Hospital</option>
                         </select>
                     </div>
-                    <div class="sm:col-span-2 lg:col-span-1 flex gap-2">
+                    <div class="flex gap-2">
                         <button type="submit"
-                            class="flex-1 inline-flex items-center justify-center px-4 py-3 bg-gradient-to-r from-sky-500 to-cyan-500 hover:from-sky-600 hover:to-cyan-600 text-white rounded-lg font-semibold transition-all duration-300 text-sm">
-                            <i class="fas fa-search mr-2"></i><span class="hidden xs:inline">Filter</span>
+                            class="flex-1 inline-flex items-center justify-center px-4 py-3 bg-gradient-to-r from-sky-500 to-cyan-500 hover:from-sky-600 hover:to-cyan-600 text-white rounded-lg font-semibold transition-all duration-300 text-sm shadow-md">
+                            <i class="fas fa-search mr-2"></i><span>Filter</span>
                         </button>
                         <a href="{{ route('admin.attendance-reports.index') }}"
-                            class="inline-flex items-center justify-center px-4 py-3 bg-white/30 text-white rounded-lg border-2 border-sky-400/40 hover:bg-white/40 transition-all duration-300 shadow-xl">
+                            class="inline-flex items-center justify-center px-4 py-3 bg-slate-800/80 text-white rounded-lg border border-sky-400/35 hover:bg-slate-700 transition-all duration-300 shadow-md" title="Reset Filter">
                             <i class="fas fa-times"></i>
                         </a>
                     </div>
@@ -815,11 +815,11 @@
 
                         <!-- Staff Selection -->
                         <div>
-                            <label class="block text-sm font-medium text-gray-300 mb-2">
+                            <label class="block text-sm font-medium text-sky-200 mb-2">
                                 <i class="fas fa-user mr-1"></i> Pilih Staff
                             </label>
                             <select name="user_id" id="user_id" required
-                                class="w-full bg-white/20 backdrop-blur-xl text-white border-2 border-sky-400/40 rounded-lg px-4 py-3 focus:ring-2 focus:ring-sky-400 focus:border-sky-400">
+                                class="w-full bg-slate-900/75 text-white border border-sky-400/35 rounded-lg px-4 py-3 focus:ring-2 focus:ring-sky-400 focus:border-sky-400">
                                 <option value="" class="bg-slate-800">-- Pilih Staff --</option>
                                 @foreach($users as $user)
                                     <option value="{{ $user->id }}" class="bg-slate-800">{{ $user->name }}</option>
@@ -830,31 +830,31 @@
 
                         <!-- Date -->
                         <div>
-                            <label class="block text-sm font-medium text-gray-300 mb-2">
+                            <label class="block text-sm font-medium text-sky-200 mb-2">
                                 <i class="fas fa-calendar mr-1"></i> Tanggal
                             </label>
                             <input type="date" name="work_date" id="work_date" required
-                                class="w-full bg-white/20 backdrop-blur-xl text-white border-2 border-sky-400/40 rounded-lg px-4 py-3 focus:ring-2 focus:ring-sky-400 focus:border-sky-400">
+                                class="w-full bg-slate-900/75 text-white border border-sky-400/35 rounded-lg px-4 py-3 focus:ring-2 focus:ring-sky-400 focus:border-sky-400">
                             <p class="text-red-400 text-sm mt-1 hidden" id="error-work_date"></p>
                         </div>
 
                         <!-- Time Range -->
                         <div class="grid grid-cols-2 gap-4">
                             <div>
-                                <label class="block text-sm font-medium text-gray-300 mb-2">
+                                <label class="block text-sm font-medium text-sky-200 mb-2">
                                     <i class="fas fa-sign-in-alt mr-1"></i> Waktu Mulai
                                 </label>
                                 <input type="time" name="clock_in_time" id="clock_in_time" required
-                                    class="w-full bg-white/20 backdrop-blur-xl text-white border-2 border-sky-400/40 rounded-lg px-4 py-3 focus:ring-2 focus:ring-sky-400 focus:border-sky-400"
+                                    class="w-full bg-slate-900/75 text-white border border-sky-400/35 rounded-lg px-4 py-3 focus:ring-2 focus:ring-sky-400 focus:border-sky-400"
                                     onchange="calculateDuration()">
                                 <p class="text-red-400 text-sm mt-1 hidden" id="error-clock_in_time"></p>
                             </div>
                             <div>
-                                <label class="block text-sm font-medium text-gray-300 mb-2">
+                                <label class="block text-sm font-medium text-sky-200 mb-2">
                                     <i class="fas fa-sign-out-alt mr-1"></i> Waktu Berakhir
                                 </label>
                                 <input type="time" name="clock_out_time" id="clock_out_time" required
-                                    class="w-full bg-white/20 backdrop-blur-xl text-white border-2 border-sky-400/40 rounded-lg px-4 py-3 focus:ring-2 focus:ring-sky-400 focus:border-sky-400"
+                                    class="w-full bg-slate-900/75 text-white border border-sky-400/35 rounded-lg px-4 py-3 focus:ring-2 focus:ring-sky-400 focus:border-sky-400"
                                     onchange="calculateDuration()">
                                 <p class="text-red-400 text-sm mt-1 hidden" id="error-clock_out_time"></p>
                             </div>
@@ -873,11 +873,11 @@
 
                         <!-- Notes -->
                         <div>
-                            <label class="block text-sm font-medium text-gray-300 mb-2">
+                            <label class="block text-sm font-medium text-sky-200 mb-2">
                                 <i class="fas fa-sticky-note mr-1"></i> Catatan (Opsional)
                             </label>
                             <textarea name="notes" id="notes" rows="3"
-                                class="w-full bg-white/20 backdrop-blur-xl text-white border-2 border-sky-400/40 rounded-lg px-4 py-3 focus:ring-2 focus:ring-sky-400 focus:border-sky-400"
+                                class="w-full bg-slate-900/75 text-white placeholder-slate-400 border border-sky-400/35 rounded-lg px-4 py-3 focus:ring-2 focus:ring-sky-400 focus:border-sky-400"
                                 placeholder="Contoh: Lupa clock in/out"></textarea>
                         </div>
 
@@ -926,19 +926,19 @@
                 <!-- Time Range -->
                 <div class="grid grid-cols-2 gap-4">
                     <div>
-                        <label class="block text-sm font-medium text-gray-300 mb-2">
+                        <label class="block text-sm font-medium text-sky-200 mb-2">
                             <i class="fas fa-sign-in-alt mr-1"></i> Waktu Mulai
                         </label>
                         <input type="time" name="clock_in_time" id="edit_clock_in_time" required
-                               class="w-full bg-white/20 backdrop-blur-xl text-white border-2 border-sky-400/40 rounded-lg px-4 py-3 focus:ring-2 focus:ring-sky-400 focus:border-sky-400"
+                               class="w-full bg-slate-900/75 text-white border border-sky-400/35 rounded-lg px-4 py-3 focus:ring-2 focus:ring-sky-400 focus:border-sky-400"
                                onchange="calculateEditDuration()">
                     </div>
                     <div>
-                        <label class="block text-sm font-medium text-gray-300 mb-2">
+                        <label class="block text-sm font-medium text-sky-200 mb-2">
                             <i class="fas fa-sign-out-alt mr-1"></i> Waktu Berakhir
                         </label>
                         <input type="time" name="clock_out_time" id="edit_clock_out_time" required
-                               class="w-full bg-white/20 backdrop-blur-xl text-white border-2 border-sky-400/40 rounded-lg px-4 py-3 focus:ring-2 focus:ring-sky-400 focus:border-sky-400"
+                               class="w-full bg-slate-900/75 text-white border border-sky-400/35 rounded-lg px-4 py-3 focus:ring-2 focus:ring-sky-400 focus:border-sky-400"
                                onchange="calculateEditDuration()">
                     </div>
                 </div>

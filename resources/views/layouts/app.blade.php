@@ -801,10 +801,36 @@
             z-index: 1;
         }
 
-        /* Global Dropdown/Select Styles for Better Visibility */
-        select {
-            color: #ffffff !important;
-            background-color: rgba(255, 255, 255, 0.1) !important;
+        /* Global Dropdown/Select Styles for Better Visibility (dark surfaces only) */
+        select:not(.bg-white):not(.text-gray-900):not(.text-slate-900) {
+            color: #f8fafc !important;
+            background-color: rgba(15, 23, 42, 0.65) !important;
+        }
+
+        input[type="date"],
+        input[type="datetime-local"],
+        input[type="month"],
+        input[type="week"],
+        input[type="time"] {
+            color-scheme: dark;
+        }
+
+        .bg-white input[type="date"],
+        .bg-white input[type="datetime-local"],
+        .bg-white input[type="month"],
+        .bg-white input[type="week"],
+        .bg-white input[type="time"],
+        .appointment-card input[type="date"],
+        .appointment-card input[type="datetime-local"],
+        .appointment-card input[type="month"],
+        .appointment-card input[type="week"],
+        .appointment-card input[type="time"] {
+            color-scheme: light;
+        }
+
+        /* Ensure shadow-xs always resolves on Tailwind v3 */
+        .shadow-xs {
+            box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.12);
         }
 
         select option {

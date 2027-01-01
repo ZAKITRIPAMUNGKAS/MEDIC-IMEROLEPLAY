@@ -56,13 +56,13 @@
                             <div>
                                 <label class="block text-sm font-semibold text-sky-200 mb-2">Nama</label>
                                 <input type="text" name="name" value="{{ old('name', auth()->user()->name) }}"
-                                    class="w-full px-4 py-3 rounded-xl bg-white/30 text-white border-2 border-white/50 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-xl"
+                                    class="w-full px-4 py-3 rounded-xl bg-slate-900/75 text-white placeholder-slate-400 border border-sky-400/35 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-md"
                                     required />
                             </div>
                             <div>
                                 <label class="block text-sm font-semibold text-sky-200 mb-2">Email</label>
                                 <input type="email" value="{{ auth()->user()->email }}"
-                                    class="w-full px-4 py-3 rounded-xl bg-white/25 text-white border-2 border-white/40 opacity-80 shadow-lg"
+                                    class="w-full px-4 py-3 rounded-xl bg-slate-900/50 text-sky-100/75 border border-white/20 cursor-not-allowed shadow-md"
                                     disabled />
                             </div>
                             <div>
@@ -70,7 +70,7 @@
                                         class="text-red-400">*</span></label>
                                 <input type="text" name="citizen_id"
                                     value="{{ old('citizen_id', auth()->user()->citizen_id) }}"
-                                    class="w-full px-4 py-3 rounded-xl bg-white/30 text-white border-2 border-white/50 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-xl font-mono uppercase"
+                                    class="w-full px-4 py-3 rounded-xl bg-slate-900/75 text-white placeholder-slate-400 border border-sky-400/35 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-md font-mono uppercase"
                                     placeholder="Contoh: T84K5Z77" required />
                                 <p class="text-sky-200 text-xs mt-2">
                                     <i class="fas fa-id-card mr-1 text-cyan-300"></i>
@@ -80,10 +80,10 @@
                             <div>
                                 <label class="block text-sm font-semibold text-sky-200 mb-2">Rumah Sakit</label>
                                 <select name="hospital"
-                                    class="w-full px-4 py-3 rounded-xl bg-white/30 text-white border-2 border-white/50 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-xl"
+                                    class="w-full px-4 py-3 rounded-xl bg-slate-900/75 text-white border border-sky-400/35 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-md"
                                     required>
-                                    <option value="alta" {{ (auth()->user()->hospital ?? 'alta') == 'alta' ? 'selected' : '' }}>Alta Hospital (EMS)</option>
-                                    <option value="roxwood" {{ (auth()->user()->hospital ?? '') == 'roxwood' ? 'selected' : '' }}>Roxwood Hospital</option>
+                                    <option value="alta" class="bg-slate-800 text-white" {{ (auth()->user()->hospital ?? 'alta') == 'alta' ? 'selected' : '' }}>Alta Hospital (EMS)</option>
+                                    <option value="roxwood" class="bg-slate-800 text-white" {{ (auth()->user()->hospital ?? '') == 'roxwood' ? 'selected' : '' }}>Roxwood Hospital</option>
                                 </select>
                                 <p class="text-sky-200 text-xs mt-2">
                                     <i class="fas fa-hospital mr-1"></i>
@@ -118,7 +118,7 @@
                                 <label class="block text-sm font-semibold text-sky-200 mb-2">Upload Foto Profil Baru
                                     (Opsional)</label>
                                 <input type="file" name="profile_image" accept="image/*"
-                                    class="w-full px-4 py-3 rounded-xl bg-white/30 text-white border-2 border-white/50 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-xl file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-sky-500 file:text-white hover:file:bg-sky-600" />
+                                    class="w-full px-4 py-3 rounded-xl bg-slate-900/75 text-white border border-sky-400/35 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-md file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-sky-500 file:text-white hover:file:bg-sky-600" />
                                 <p class="text-sky-200 text-xs mt-2">
                                     <i class="fas fa-info-circle mr-1"></i>
                                     Kosongkan jika tidak ingin mengubah foto. Format yang didukung: JPG, PNG, GIF (maksimal
@@ -134,20 +134,20 @@
                             <div>
                                 <label class="block text-sm font-semibold text-sky-200 mb-2">Password Saat Ini</label>
                                 <input type="password" name="current_password"
-                                    class="w-full px-4 py-3 rounded-xl bg-white/30 text-white border-2 border-white/50 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-xl"
+                                    class="w-full px-4 py-3 rounded-xl bg-slate-900/75 text-white placeholder-slate-400 border border-sky-400/35 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-md"
                                     placeholder="Isi jika ingin ganti password" />
                             </div>
                             <div>
                                 <label class="block text-sm font-semibold text-sky-200 mb-2">Password Baru</label>
                                 <input type="password" name="password"
-                                    class="w-full px-4 py-3 rounded-xl bg-white/30 text-white border-2 border-white/50 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-xl"
+                                    class="w-full px-4 py-3 rounded-xl bg-slate-900/75 text-white placeholder-slate-400 border border-sky-400/35 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-md"
                                     placeholder="Minimal 8 karakter" />
                             </div>
                             <div>
                                 <label class="block text-sm font-semibold text-sky-200 mb-2">Konfirmasi Password
                                     Baru</label>
                                 <input type="password" name="password_confirmation"
-                                    class="w-full px-4 py-3 rounded-xl bg-white/30 text-white border-2 border-white/50 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-xl" />
+                                    class="w-full px-4 py-3 rounded-xl bg-slate-900/75 text-white placeholder-slate-400 border border-sky-400/35 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-md" />
                             </div>
                         </div>
 
@@ -199,7 +199,7 @@
                                 Password Saat Ini <span class="text-red-400">*</span>
                             </label>
                             <input type="password" name="current_password"
-                                class="w-full px-4 py-3 rounded-xl bg-white/30 text-white border-2 border-white/50 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-xl"
+                                class="w-full px-4 py-3 rounded-xl bg-slate-900/75 text-white placeholder-slate-400 border border-sky-400/35 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-md"
                                 placeholder="Masukkan password untuk verifikasi" required />
                             <p class="text-sky-200/70 text-xs mt-1">
                                 <i class="fas fa-shield-alt mr-1"></i>
@@ -216,7 +216,7 @@
                                     Email Baru <span class="text-red-400">*</span>
                                 </label>
                                 <input type="email" name="new_email" value="{{ old('new_email') }}"
-                                    class="w-full px-4 py-3 rounded-xl bg-white/30 text-white border-2 border-white/50 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-xl"
+                                    class="w-full px-4 py-3 rounded-xl bg-slate-900/75 text-white placeholder-slate-400 border border-sky-400/35 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-md"
                                     placeholder="email@example.com" required />
                                 @error('new_email')
                                     <p class="text-red-300 text-sm mt-1">{{ $message }}</p>
@@ -227,7 +227,7 @@
                                     Konfirmasi Email Baru <span class="text-red-400">*</span>
                                 </label>
                                 <input type="email" name="new_email_confirmation"
-                                    class="w-full px-4 py-3 rounded-xl bg-white/30 text-white border-2 border-white/50 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-xl"
+                                    class="w-full px-4 py-3 rounded-xl bg-slate-900/75 text-white placeholder-slate-400 border border-sky-400/35 focus:outline-none focus:ring-2 focus:ring-sky-500 shadow-md"
                                     placeholder="Ketik ulang email baru" required />
                                 @error('new_email_confirmation')
                                     <p class="text-red-300 text-sm mt-1">{{ $message }}</p>

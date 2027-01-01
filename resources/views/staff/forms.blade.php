@@ -41,12 +41,12 @@
                 </div>
 
                 <!-- Filter Section -->
-                <form method="GET" action="{{ route('staff.forms') }}" class="grid grid-cols-1 md:grid-cols-5 gap-4">
+                <form method="GET" action="{{ route('staff.forms') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5 items-center">
                     <div>
-                        <input type="text" name="search" value="{{ request('search') }}" placeholder="Cari nama karakter atau deskripsi..." class="w-full bg-white/30 backdrop-blur-xl text-white placeholder-slate-200 border-2 border-sky-400/40 rounded-xl px-4 py-3 focus:ring-2 focus:ring-sky-500 focus:border-sky-500 text-sm font-medium shadow-xl transition-all duration-200">
+                        <input type="text" name="search" value="{{ request('search') }}" placeholder="Cari nama karakter atau deskripsi..." class="w-full bg-slate-900/75 text-white placeholder-slate-400 border border-sky-400/35 rounded-xl px-4 py-3 focus:ring-2 focus:ring-sky-500 focus:border-sky-500 text-sm font-medium shadow-md transition-all duration-200">
                     </div>
                     <div>
-                        <select name="status" class="w-full bg-white/30 backdrop-blur-xl text-white border-2 border-sky-400/40 rounded-xl px-4 py-3 focus:ring-2 focus:ring-sky-500 focus:border-sky-500 text-sm font-medium shadow-xl transition-all duration-200">
+                        <select name="status" class="w-full bg-slate-900/75 text-white border border-sky-400/35 rounded-xl px-4 py-3 focus:ring-2 focus:ring-sky-500 focus:border-sky-500 text-sm font-medium shadow-md transition-all duration-200">
                             <option value="" class="bg-slate-800 text-slate-300">Semua Status</option>
                             <option value="pending" class="bg-slate-800 text-slate-300" {{ request('status') == 'pending' ? 'selected' : '' }}>Pending</option>
                             <option value="approved" class="bg-slate-800 text-slate-300" {{ request('status') == 'approved' ? 'selected' : '' }}>Approved</option>
@@ -54,7 +54,7 @@
                         </select>
                     </div>
                     <div>
-                        <select name="type" class="w-full bg-white/30 backdrop-blur-xl text-white border-2 border-sky-400/40 rounded-xl px-4 py-3 focus:ring-2 focus:ring-sky-500 focus:border-sky-500 text-sm font-medium shadow-xl transition-all duration-200">
+                        <select name="type" class="w-full bg-slate-900/75 text-white border border-sky-400/35 rounded-xl px-4 py-3 focus:ring-2 focus:ring-sky-500 focus:border-sky-500 text-sm font-medium shadow-md transition-all duration-200">
                             <option value="" class="bg-slate-800 text-slate-300">Jenis Surat</option>
                             @if(auth()->user()->isAdmin() || (optional(auth()->user()->role)->level ?? 0) >= 3)
                                 <option value="janji_temu" class="bg-slate-800 text-slate-300" {{ request('type') == 'janji_temu' ? 'selected' : '' }}>Janji Temu</option>
@@ -71,7 +71,7 @@
                         </select>
                     </div>
                     <div>
-                        <select name="category" class="w-full bg-white/30 backdrop-blur-xl text-white border-2 border-sky-400/40 rounded-xl px-4 py-3 focus:ring-2 focus:ring-sky-500 focus:border-sky-500 text-sm font-medium shadow-xl transition-all duration-200">
+                        <select name="category" class="w-full bg-slate-900/75 text-white border border-sky-400/35 rounded-xl px-4 py-3 focus:ring-2 focus:ring-sky-500 focus:border-sky-500 text-sm font-medium shadow-md transition-all duration-200">
                             <option value="" class="bg-slate-800 text-slate-300">Semua Kategori</option>
                             <option value="konsultasi" class="bg-slate-800 text-slate-300" {{ request('category') == 'konsultasi' ? 'selected' : '' }}>Konsultasi</option>
                             <option value="pemeriksaan" class="bg-slate-800 text-slate-300" {{ request('category') == 'pemeriksaan' ? 'selected' : '' }}>Pemeriksaan</option>
@@ -82,10 +82,10 @@
                         </select>
                     </div>
                     <div class="flex gap-2">
-                        <button type="submit" class="flex-1 bg-gradient-to-r from-sky-500 to-cyan-500 text-white py-3 px-4 rounded-xl font-medium text-sm hover:from-sky-600 hover:to-cyan-600 transition-all duration-200 transform hover:scale-105 shadow-lg">
+                        <button type="submit" class="flex-1 inline-flex items-center justify-center bg-gradient-to-r from-sky-500 to-cyan-500 text-white py-3 px-4 rounded-xl font-semibold text-sm hover:from-sky-600 hover:to-cyan-600 transition-all duration-200 shadow-lg">
                             <i class="fas fa-search mr-2"></i>Filter
                         </button>
-                        <a href="{{ route('staff.forms') }}" class="flex-1 bg-white/30 text-white py-3 px-4 rounded-xl font-medium text-sm hover:bg-white/40 transition-all duration-200 text-center border-2 border-sky-400/40 shadow-xl">
+                        <a href="{{ route('staff.forms') }}" class="flex-1 inline-flex items-center justify-center bg-slate-800/80 text-white py-3 px-4 rounded-xl font-medium text-sm hover:bg-slate-700 transition-all duration-200 border border-sky-400/35 shadow-md">
                             <i class="fas fa-times mr-2"></i>Reset
                         </a>
                     </div>
