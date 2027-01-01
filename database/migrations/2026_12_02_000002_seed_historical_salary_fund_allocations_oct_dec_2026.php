@@ -24,12 +24,15 @@ return new class extends Migration
             ?? User::whereRaw('LOWER(name) LIKE ?', ['%billy mccartney%'])->orderBy('id')->first()
             ?? User::whereRaw('LOWER(name) LIKE ?', ['%billy%'])->orderBy('id')->first();
 
-        $adminId = DB::table('users')
-            ->leftJoin('roles', 'users.role_id', '=', 'roles.id')
-            ->where('roles.name', 'admin')
-            ->orderBy('users.id')
-            ->value('users.id')
-            ?? DB::table('users')->orderBy('id')->value('id');
+        $adminId = null;
+        try {
+            $adminId = User::whereHas('role', fn ($q) => $q->where('name', 'admin'))
+                ->orderBy('id')
+                ->value('id');
+        } catch (\Throwable $e) {
+            $adminId = null;
+        }
+        $adminId = $adminId ?? DB::table('users')->orderBy('id')->value('id');
 
         $rows = [
             [
