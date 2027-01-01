@@ -35,13 +35,14 @@
 </style>
 
     {{-- Form Terbitkan Kontrak Medis --}}
-    <div class="bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl p-6 mb-6 shadow-xl">
+    <div class="bg-white/5 backdrop-blur-xl border border-white/15 rounded-2xl p-6 mb-6 shadow-xl">
         <h3 class="text-white font-semibold mb-4 flex items-center gap-2"><i class="fas fa-plus-circle text-sky-400"></i> Terbitkan Kontrak Medis Baru</h3>
-        <form method="POST" action="{{ route('portal.ie.store') }}" enctype="multipart/form-data" class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <form method="POST" action="{{ route('portal.ie.store') }}" enctype="multipart/form-data" class="space-y-4">
             @csrf
 
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
             {{-- Searchable Anggota Dropdown --}}
-            <div class="relative sm:col-span-1" id="contractSelectContainer">
+            <div class="relative" id="contractSelectContainer">
                 <label class="block text-xs text-white/50 mb-1">Anggota Medis * <span class="text-sky-300/80">({{ $belumCount ?? $staffList->count() }} belum punya kontrak)</span></label>
                 <input type="hidden" name="user_id" id="contract_user_id" required>
 
@@ -127,23 +128,27 @@
             </div>
 
             <div>
-                <label class="block text-xs text-white/50 mb-1">Tanggal Terbit *</label>
+                <label class="block text-xs text-white/60 mb-1.5">Tanggal Terbit *</label>
                 <input type="date" name="issue_date" value="{{ date('Y-m-d') }}" required
+                       style="color-scheme: dark;"
                        class="w-full px-3.5 py-2.5 bg-slate-900/80 border border-white/15 focus:border-sky-400 rounded-xl text-white text-sm focus:outline-none focus:ring-1 focus:ring-sky-400/30 transition shadow-inner">
             </div>
-
-            <div class="col-span-1 sm:col-span-3 p-3.5 bg-sky-500/10 border border-sky-500/25 rounded-xl text-sky-200 text-xs flex items-start gap-3 shadow-sm">
-                <div class="w-8 h-8 rounded-lg bg-sky-500/20 border border-sky-500/30 flex items-center justify-center text-sky-400 shrink-0 mt-0.5">
-                    <i class="fas fa-magic text-sm"></i>
-                </div>
-                <div class="leading-relaxed text-[12px]">
-                    <strong class="text-white font-semibold">Cetak Dokumen &amp; Nomor Registrasi Otomatis:</strong> Nomor kontrak akan dibuat otomatis oleh sistem secara berurutan (format: <code class="font-mono text-sky-300 bg-sky-500/20 px-1.5 py-0.5 rounded border border-sky-500/30">001/IER-IMC/KK/IX/2026</code>) dengan masa berlaku permanen. Dokumen resmi dilengkapi Stempel Resmi &amp; Tanda Tangan Digital yang langsung tersimpan di profil anggota.
-                </div>
             </div>
 
-            <div class="col-span-1 sm:col-span-3">
-                <button type="submit" class="px-6 py-2.5 bg-gradient-to-r from-sky-500 to-blue-600 text-white font-semibold rounded-xl text-sm hover:from-sky-400 hover:to-blue-500 transition-all flex items-center gap-2 shadow-lg shadow-sky-500/25 cursor-pointer">
-                    <i class="fas fa-magic"></i> Terbitkan Kontrak &amp; Generate Dokumen ke Profil
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-4 rounded-xl border border-sky-400/25" style="background-color: rgba(12, 34, 56, 0.55);">
+                <div class="flex items-start gap-3 text-sky-100/90 text-xs leading-relaxed">
+                    <div class="w-8 h-8 rounded-lg bg-sky-500/20 border border-sky-400/30 flex items-center justify-center text-sky-300 shrink-0 mt-0.5">
+                        <i class="fas fa-magic text-sm"></i>
+                    </div>
+                    <div>
+                        <strong class="text-white font-semibold">Cetak Dokumen &amp; Nomor Registrasi Otomatis:</strong>
+                        Nomor kontrak dibuat otomatis berurutan (<code class="font-mono text-sky-300 bg-sky-500/20 px-1.5 py-0.5 rounded">001/IER-IMC/KK/IX/2026</code>) dengan masa berlaku permanen, dilengkapi Stempel Resmi &amp; Tanda Tangan Digital yang langsung tersimpan di profil anggota.
+                    </div>
+                </div>
+                <button type="submit"
+                    class="px-5 py-2.5 bg-gradient-to-r from-sky-500 to-blue-600 text-white font-semibold rounded-xl text-sm hover:from-sky-400 hover:to-blue-500 transition-all inline-flex items-center justify-center gap-2 shadow-lg shadow-sky-500/25 cursor-pointer whitespace-nowrap shrink-0">
+                    <i class="fas fa-magic"></i>
+                    <span>Terbitkan Kontrak</span>
                 </button>
             </div>
         </form>
