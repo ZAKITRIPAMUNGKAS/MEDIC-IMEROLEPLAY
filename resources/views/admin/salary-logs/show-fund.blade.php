@@ -38,6 +38,16 @@
             <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
                 <div>
                     <div class="flex flex-wrap items-center gap-2 mb-2">
+                        @if($fund->isSubAllocation())
+                            <span class="px-2.5 py-0.5 text-xs font-bold uppercase rounded-full bg-indigo-500/25 text-indigo-200 border border-indigo-400/40">
+                                <i class="fas fa-share-alt mr-1"></i>Sub-Bagi Dana
+                            </span>
+                        @endif
+                        @if($fund->isHospitalFund())
+                            <span class="px-2.5 py-0.5 text-xs font-bold uppercase rounded-full bg-amber-500/25 text-amber-200 border border-amber-400/40">
+                                <i class="fas fa-file-invoice-dollar mr-1"></i>Reimburse (Uang RS)
+                            </span>
+                        @endif
                         @if($fund->isActive())
                             <span class="px-2.5 py-0.5 text-xs font-bold uppercase rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">Sesi Aktif</span>
                         @else
@@ -49,6 +59,12 @@
                     </div>
                     <h1 class="text-2xl sm:text-3xl font-bold text-white">{{ $fund->title }}</h1>
                     <div class="text-xs sm:text-sm text-sky-200 mt-2 flex flex-wrap gap-x-5 gap-y-1.5">
+                        @if($fund->parentFund)
+                            <span>
+                                <i class="fas fa-level-up-alt text-indigo-300 mr-1.5"></i>Sesi Utama:
+                                <a href="{{ route('admin.salary-logs.funds.show', $fund->parentFund) }}" class="text-indigo-200 underline hover:text-white font-semibold">{{ $fund->parentFund->title }}</a>
+                            </span>
+                        @endif
                         <span><i class="fas fa-user-tie text-amber-300 mr-1.5"></i>Pemegang Dana: <strong class="text-white">{{ $fund->recipient?->name ?? 'Semua Pembayar' }}</strong></span>
                         <span><i class="fas fa-user-shield text-sky-300 mr-1.5"></i>Diberikan Oleh: <strong class="text-white">{{ $fund->allocatedBy?->name ?? 'Administrator' }}</strong></span>
                         <span><i class="fas fa-clock text-emerald-300 mr-1.5"></i>Mulai: <strong class="text-white">{{ $fund->started_at?->format('d M Y H:i') }}</strong></span>
@@ -293,6 +309,71 @@
                 </div>
             </div>
         @endif
+
+        {{-- Sub-Allocations Distributed by Holder --}}
+        @if(isset($subCards) && $subCards->isNotEmpty())
+            <div class="glass-effect rounded-2xl p-5 sm:p-6">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                    <div>
+                        <h2 class="text-lg font-bold text-white">
+                            <i class="fas fa-share-alt text-indigo-300 mr-2"></i>Distribusi Dana oleh {{ $fund->recipient?->name ?? 'Pemegang Dana' }} ke Player Lain ({{ $subCards->count() }})
+                        </h2>
+                        <p class="text-xs text-sky-200/80 mt-0.5">
+                            Total dibagikan: <strong class="text-indigo-200">{{ \App\Helpers\PayrollHelper::formatCurrency($distributedAmount ?? 0) }}</strong>
+                            &middot; Total terpakai penerima bagi dana: <strong class="text-emerald-300">{{ \App\Helpers\PayrollHelper::formatCurrency($subTotalSpent ?? 0) }}</strong>
+                            &middot; Gabungan terpakai semua: <strong class="text-amber-200">{{ \App\Helpers\PayrollHelper::formatCurrency($metrics['total_spent'] + ($subTotalSpent ?? 0)) }}</strong>
+                        </p>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                    @foreach($subCards as $sc)
+                        @php
+                            $sub = $sc['fund'];
+                            $sm = $sc['metrics'];
+                        @endphp
+                        <div class="rounded-xl bg-white/5 border border-white/15 p-4 space-y-2.5">
+                            <div class="flex items-start justify-between gap-2">
+                                <div>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <span class="font-bold text-white text-sm">{{ $sub->recipient?->name ?? 'Player' }}</span>
+                                        @if($sub->isUnreadForRecipient())
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/25 text-amber-200">Belum Dibaca</span>
+                                        @else
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300">Sudah Dibaca</span>
+                                        @endif
+                                    </div>
+                                    <div class="text-[11px] text-sky-300/80 mt-0.5">
+                                        Dibagikan oleh {{ $sub->allocatedBy?->name ?? '-' }} &middot; {{ $sub->started_at?->format('d M Y H:i') }}
+                                    </div>
+                                </div>
+                                <div class="text-right">
+                                    <div class="text-sm font-bold text-indigo-200">{{ \App\Helpers\PayrollHelper::formatCurrency($sub->amount) }}</div>
+                                    <div class="text-[10px] text-sky-300">diberikan</div>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 gap-2 text-xs">
+                                <div class="rounded-lg bg-black/25 px-3 py-2">
+                                    <div class="text-[10px] text-sky-300/80">Terpakai</div>
+                                    <div class="font-bold text-emerald-300">{{ \App\Helpers\PayrollHelper::formatCurrency($sm['total_spent']) }} ({{ $sm['paid_count'] }} gaji)</div>
+                                </div>
+                                <div class="rounded-lg bg-black/25 px-3 py-2">
+                                    <div class="text-[10px] text-sky-300/80">{{ $sm['is_over_budget'] ? 'Lebih Bayar' : 'Sisa' }}</div>
+                                    <div class="font-bold {{ $sm['is_over_budget'] ? 'text-rose-300' : 'text-amber-200' }}">
+                                        {{ $sm['allocated_amount'] > 0 ? \App\Helpers\PayrollHelper::formatCurrency(abs($sm['remaining'])) : '-' }}
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="flex items-center justify-between pt-1">
+                                <span class="text-[11px] text-sky-200/75 truncate max-w-[65%]">{{ $sub->notes ?? '' }}</span>
+                                <a href="{{ route('admin.salary-logs.funds.show', $sub) }}" class="text-xs font-semibold text-sky-300 hover:text-white">
+                                    <i class="fas fa-external-link-alt mr-1"></i>Detail Sesi
+                                </a>
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </div>
+        @endif
     </div>
 </div>
 
@@ -327,6 +408,15 @@
                     </select>
                 </div>
                 <div>
+                    <label class="block text-xs font-semibold text-sky-200 mb-1.5">Sumber Dana</label>
+                    <select name="fund_source" class="w-full bg-white/10 text-white border border-white/20 rounded-lg px-3.5 py-2.5 text-sm">
+                        <option value="dana_gaji" @selected(old('fund_source', $fund->fund_source ?? 'dana_gaji') === 'dana_gaji') class="bg-slate-800 text-white">Dana Gaji (Reguler)</option>
+                        <option value="uang_rs" @selected(old('fund_source', $fund->fund_source) === 'uang_rs') class="bg-slate-800 text-white">Uang RS (Masuk ke Reimburse)</option>
+                    </select>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
                     <label class="block text-xs font-semibold text-sky-200 mb-1.5">Rumah Sakit</label>
                     <select name="hospital" class="w-full bg-white/10 text-white border border-white/20 rounded-lg px-3.5 py-2.5 text-sm">
                         <option value="" class="bg-slate-800 text-white">Semua Rumah Sakit</option>
@@ -334,23 +424,23 @@
                         <option value="roxwood" @selected(old('hospital', $fund->hospital) === 'roxwood') class="bg-slate-800 text-white">Roxwood Hospital</option>
                     </select>
                 </div>
-            </div>
-            <div>
-                <label class="block text-xs font-semibold text-sky-200 mb-1.5">Nominal Dana ($)</label>
-                <input type="text" name="amount" value="{{ old('amount', $fund->amount) }}" inputmode="numeric"
-                    class="w-full bg-white/10 text-white border border-white/20 rounded-lg px-3.5 py-2.5 text-sm">
+                <div>
+                    <label class="block text-xs font-semibold text-sky-200 mb-1.5">Nominal Dana ($)</label>
+                    <input type="text" name="amount" value="{{ old('amount', $fund->amount) }}" inputmode="numeric"
+                        class="w-full bg-white/10 text-white border border-white/20 rounded-lg px-3.5 py-2.5 text-sm">
+                </div>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                    <label class="block text-xs font-semibold text-sky-200 mb-1.5">Mulai Tanggal &amp; Jam</label>
-                    <input type="datetime-local" name="started_at" required
-                        value="{{ old('started_at', $fund->started_at?->format('Y-m-d\TH:i')) }}"
+                    <label class="block text-xs font-semibold text-sky-200 mb-1.5">Mulai Tanggal</label>
+                    <input type="date" name="started_at" required
+                        value="{{ old('started_at', $fund->started_at?->format('Y-m-d')) }}"
                         class="w-full bg-white/10 text-white border border-white/20 rounded-lg px-3.5 py-2.5 text-sm">
                 </div>
                 <div>
-                    <label class="block text-xs font-semibold text-sky-200 mb-1.5">Sampai Tanggal &amp; Jam</label>
-                    <input type="datetime-local" name="ended_at"
-                        value="{{ old('ended_at', $fund->ended_at?->format('Y-m-d\TH:i')) }}"
+                    <label class="block text-xs font-semibold text-sky-200 mb-1.5">Sampai Tanggal <span class="text-slate-400 font-normal">(opsional)</span></label>
+                    <input type="date" name="ended_at"
+                        value="{{ old('ended_at', $fund->ended_at?->format('Y-m-d')) }}"
                         class="w-full bg-white/10 text-white border border-white/20 rounded-lg px-3.5 py-2.5 text-sm">
                 </div>
             </div>

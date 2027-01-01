@@ -8,7 +8,10 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
 
 class SalaryFundAllocation extends Model
 {
@@ -17,23 +20,92 @@ class SalaryFundAllocation extends Model
     public const STATUS_ACTIVE = 'active';
     public const STATUS_CLOSED = 'closed';
 
+    public const SOURCE_DANA_GAJI = 'dana_gaji';
+    public const SOURCE_UANG_RS = 'uang_rs';
+
     protected $fillable = [
+        'parent_fund_id',
         'title',
         'allocated_by',
         'recipient_id',
         'hospital',
+        'fund_source',
+        'reimbursement_id',
         'amount',
         'started_at',
         'ended_at',
         'status',
         'notes',
+        'recipient_seen_at',
     ];
 
     protected $casts = [
+        'parent_fund_id' => 'integer',
         'amount' => 'integer',
+        'reimbursement_id' => 'integer',
         'started_at' => 'datetime',
         'ended_at' => 'datetime',
+        'recipient_seen_at' => 'datetime',
     ];
+
+    /**
+     * Ensure extended columns exist even if migration hasn't been executed on hosting yet.
+     */
+    public static function ensureExtendedColumns(): void
+    {
+        static $checked = false;
+        if ($checked) {
+            return;
+        }
+        $checked = true;
+
+        try {
+            if (!Schema::hasTable('salary_fund_allocations')) {
+                return;
+            }
+
+            $needsParent = !Schema::hasColumn('salary_fund_allocations', 'parent_fund_id');
+            $needsSource = !Schema::hasColumn('salary_fund_allocations', 'fund_source');
+            $needsReimb = !Schema::hasColumn('salary_fund_allocations', 'reimbursement_id');
+            $needsSeen = !Schema::hasColumn('salary_fund_allocations', 'recipient_seen_at');
+
+            if ($needsParent || $needsSource || $needsReimb || $needsSeen) {
+                Schema::table('salary_fund_allocations', function (Blueprint $table) use ($needsParent, $needsSource, $needsReimb, $needsSeen) {
+                    if ($needsParent) {
+                        $table->unsignedBigInteger('parent_fund_id')->nullable()->after('id');
+                        $table->index('parent_fund_id');
+                    }
+                    if ($needsSource) {
+                        $table->string('fund_source', 30)->default(self::SOURCE_DANA_GAJI)->after('hospital');
+                    }
+                    if ($needsReimb) {
+                        $table->unsignedBigInteger('reimbursement_id')->nullable()->after('fund_source');
+                        $table->index('reimbursement_id');
+                    }
+                    if ($needsSeen) {
+                        $table->timestamp('recipient_seen_at')->nullable()->after('notes');
+                    }
+                });
+            }
+        } catch (\Throwable $e) {
+            // Silently ignore if DB user lacks ALTER privileges
+        }
+    }
+
+    public function parentFund(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'parent_fund_id');
+    }
+
+    public function subAllocations(): HasMany
+    {
+        return $this->hasMany(self::class, 'parent_fund_id')->orderBy('started_at', 'desc')->orderBy('id', 'desc');
+    }
+
+    public function isSubAllocation(): bool
+    {
+        return $this->parent_fund_id !== null;
+    }
 
     public function allocatedBy(): BelongsTo
     {
@@ -45,9 +117,29 @@ class SalaryFundAllocation extends Model
         return $this->belongsTo(User::class, 'recipient_id');
     }
 
+    public function reimbursement(): BelongsTo
+    {
+        return $this->belongsTo(SalaryReimbursement::class, 'reimbursement_id');
+    }
+
     public function isActive(): bool
     {
         return $this->status === self::STATUS_ACTIVE;
+    }
+
+    public function isHospitalFund(): bool
+    {
+        return ($this->fund_source ?? self::SOURCE_DANA_GAJI) === self::SOURCE_UANG_RS;
+    }
+
+    public function isUnreadForRecipient(): bool
+    {
+        return $this->recipient_id !== null && $this->recipient_seen_at === null;
+    }
+
+    public function getFundSourceLabelAttribute(): string
+    {
+        return $this->isHospitalFund() ? 'Reimburse (Uang RS)' : 'Dana Gaji';
     }
 
     public function getFormattedAmountAttribute(): string

@@ -435,6 +435,27 @@
         }
         $activeVotingsCount = isset($activeVotings) ? $activeVotings->count() : 0;
         $unvotedVotingsCount = isset($activeVotings) ? $activeVotings->where('has_voted', false)->count() : 0;
+
+        // Salary Fund Allocations received by current user (notifications & quick summary)
+        $mySalaryFunds = collect();
+        $unreadSalaryFunds = collect();
+        try {
+            if (\Illuminate\Support\Facades\Schema::hasTable('salary_fund_allocations')) {
+                \App\Models\SalaryFundAllocation::ensureExtendedColumns();
+                $mySalaryFunds = \App\Models\SalaryFundAllocation::with(['allocatedBy:id,name'])
+                    ->where('recipient_id', $currentUser->id)
+                    ->orderBy('started_at', 'desc')
+                    ->orderBy('id', 'desc')
+                    ->limit(5)
+                    ->get();
+                $unreadSalaryFunds = $mySalaryFunds->filter(fn ($f) => $f->isUnreadForRecipient());
+            }
+        } catch (\Throwable $e) {
+            $mySalaryFunds = collect();
+            $unreadSalaryFunds = collect();
+        }
+        $mySalaryFundsCount = $mySalaryFunds->count();
+        $unreadSalaryFundsCount = $unreadSalaryFunds->count();
     @endphp
 
     <!-- Main Outer Frame (Gaya Layout Gambar 6 dengan Warna Default Portal Medis) -->
@@ -1089,6 +1110,20 @@
                             @endif
                         </a>
 
+                        <!-- Salary Fund Notification Icon (Dana Gaji Diterima) -->
+                        @if(!empty($mySalaryFundsCount) && $mySalaryFundsCount > 0)
+                            <a href="{{ route('staff.salary-funds.index') }}"
+                               class="relative w-10 h-10 rounded-xl bg-emerald-900/60 hover:bg-emerald-800 text-emerald-200 hover:text-white flex items-center justify-center border border-emerald-400/35 transition shadow-xs group"
+                               title="Dana Gaji Diterima ({{ $mySalaryFundsCount }})">
+                                <i class="fa-solid fa-hand-holding-dollar text-base text-emerald-300 group-hover:scale-110 transition-transform"></i>
+                                @if(!empty($unreadSalaryFundsCount) && $unreadSalaryFundsCount > 0)
+                                    <span class="absolute -top-1 -right-1 bg-amber-400 text-slate-950 text-[10px] font-black px-1.5 rounded-full shadow-xs animate-bounce">{{ $unreadSalaryFundsCount }}</span>
+                                @else
+                                    <span class="absolute top-1.5 right-2 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-sky-900"></span>
+                                @endif
+                            </a>
+                        @endif
+
                         <!-- Voting Notification Icon (Sesi Voting Aktif) -->
                         @if(!empty($activeVotingsCount) && $activeVotingsCount > 0)
                             <a href="{{ route('staff.voting.index') }}" 
@@ -1124,6 +1159,52 @@
 
             <!-- MAIN SCROLLABLE BODY -->
             <main class="p-4 sm:p-6 lg:p-8 space-y-6 sm:space-y-7 pb-44 sm:pb-48">
+
+                <!-- Notification Banner: Dana Gaji / Uang RS (Reimburse) Diterima -->
+                @if(!empty($mySalaryFunds) && $mySalaryFunds->isNotEmpty())
+                    @php
+                        $bannerFunds = $unreadSalaryFunds->isNotEmpty()
+                            ? $unreadSalaryFunds
+                            : $mySalaryFunds->where('status', \App\Models\SalaryFundAllocation::STATUS_ACTIVE)->take(1);
+                    @endphp
+                    @foreach($bannerFunds as $receivedFund)
+                        <div class="p-4 rounded-2xl {{ $receivedFund->isHospitalFund() ? 'bg-amber-500/20 border-amber-400/45' : 'bg-emerald-500/20 border-emerald-400/45' }} border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-white shadow-lg">
+                            <div class="flex items-start gap-3">
+                                <div class="w-11 h-11 rounded-xl {{ $receivedFund->isHospitalFund() ? 'bg-amber-500/30 text-amber-200 border-amber-400/40' : 'bg-emerald-500/30 text-emerald-200 border-emerald-400/40' }} flex items-center justify-center shrink-0 border">
+                                    <i class="fa-solid {{ $receivedFund->isHospitalFund() ? 'fa-file-invoice-dollar' : 'fa-hand-holding-dollar' }} text-lg"></i>
+                                </div>
+                                <div>
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <h4 class="font-bold text-sm text-white">
+                                            {{ $receivedFund->isHospitalFund() ? 'Dana Uang RS (Reimburse) Diberikan ke Anda' : 'Dana Gaji Diberikan ke Anda' }}
+                                        </h4>
+                                        @if($receivedFund->isUnreadForRecipient())
+                                            <span class="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black uppercase">Baru</span>
+                                        @endif
+                                        @if($receivedFund->isHospitalFund())
+                                            <span class="px-2 py-0.5 rounded-full bg-amber-500/30 border border-amber-300/40 text-amber-100 text-[10px] font-bold uppercase">Reimburse (Uang RS)</span>
+                                        @endif
+                                    </div>
+                                    <p class="text-xs text-sky-100/90 mt-1">
+                                        <strong>{{ $receivedFund->title }}</strong>
+                                        &middot; Nominal: <strong class="text-emerald-200">{{ $receivedFund->amount > 0 ? \App\Helpers\PayrollHelper::formatCurrency($receivedFund->amount) : 'Penanda Sesi' }}</strong>
+                                        @if($receivedFund->allocatedBy)
+                                            &middot; Dari: <strong>{{ $receivedFund->allocatedBy->name }}</strong>
+                                        @endif
+                                        &middot; Mulai: <strong>{{ $receivedFund->started_at?->format('d M Y H:i') }}</strong>
+                                    </p>
+                                    @if($receivedFund->notes)
+                                        <p class="text-[11px] text-sky-200/80 mt-0.5 line-clamp-1"><i class="fa-solid fa-note-sticky mr-1"></i>{{ $receivedFund->notes }}</p>
+                                    @endif
+                                </div>
+                            </div>
+                            <a href="{{ route('staff.salary-funds.show', $receivedFund) }}"
+                               class="px-4 py-2.5 {{ $receivedFund->isHospitalFund() ? 'bg-amber-400 hover:bg-amber-300 text-slate-950' : 'bg-emerald-400 hover:bg-emerald-300 text-slate-950' }} font-bold text-xs rounded-xl whitespace-nowrap shadow-xs transition">
+                                <i class="fa-solid fa-list-ul mr-1.5"></i>Lihat Rincian
+                            </a>
+                        </div>
+                    @endforeach
+                @endif
 
                 <!-- Alert for Missing Citizen ID -->
                 @if(!auth()->user()->citizen_id)

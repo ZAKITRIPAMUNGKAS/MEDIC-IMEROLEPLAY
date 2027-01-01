@@ -151,6 +151,11 @@
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap">
                                         <div class="text-sm text-white">{{ $reimbursement->period_description }}</div>
+                                        @if(str_contains((string) $reimbursement->notes, '[Reimburse - Uang RS]'))
+                                            <span class="mt-1 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/25 text-amber-200 border border-amber-400/40">
+                                                <i class="fas fa-hospital mr-1"></i>Reimburse (Uang RS)
+                                            </span>
+                                        @endif
                                     </td>
                                     <td class="px-6 py-4 whitespace-nowrap">
                                         <span class="text-sm text-white">{{ $reimbursement->payroll_count }} gaji</span>

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Payroll;
 use App\Models\PayrollMoneyLog;
 use App\Models\SalaryFundAllocation;
+use App\Models\SalaryReimbursement;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -22,6 +23,7 @@ class SalaryMoneyLogController extends Controller
      */
     public function index(Request $request)
     {
+        SalaryFundAllocation::ensureExtendedColumns();
         $hasTables = Schema::hasTable('salary_fund_allocations') && Schema::hasTable('payroll_money_logs');
 
         // Active fund filter (optional shortcut when admin clicks "Lihat Log Dana Ini")
@@ -29,7 +31,13 @@ class SalaryMoneyLogController extends Controller
         $selectedFundWindow = null;
 
         $allAllocations = $hasTables
-            ? SalaryFundAllocation::with(['allocatedBy:id,name', 'recipient:id,name,role_id', 'recipient.role:id,name,display_name'])
+            ? SalaryFundAllocation::with([
+                'allocatedBy:id,name',
+                'recipient:id,name,role_id',
+                'recipient.role:id,name,display_name',
+                'parentFund:id,title',
+                'subAllocations.recipient:id,name',
+            ])
                 ->orderBy('started_at', 'desc')
                 ->orderBy('id', 'desc')
                 ->get()
@@ -177,10 +185,29 @@ class SalaryMoneyLogController extends Controller
      */
     public function showFund(SalaryFundAllocation $fund)
     {
-        $fund->load(['allocatedBy:id,name', 'recipient:id,name,role_id', 'recipient.role:id,name,display_name']);
+        SalaryFundAllocation::ensureExtendedColumns();
+        $fund->load([
+            'allocatedBy:id,name',
+            'recipient:id,name,role_id',
+            'recipient.role:id,name,display_name',
+            'reimbursement',
+            'parentFund:id,title',
+            'subAllocations.recipient:id,name,role_id',
+            'subAllocations.recipient.role:id,name,display_name',
+            'subAllocations.allocatedBy:id,name',
+        ]);
 
         $allAllocations = SalaryFundAllocation::orderBy('started_at', 'desc')->get();
         $metrics = $fund->computeTrackingMetrics($allAllocations);
+
+        $subCards = $fund->subAllocations->map(function (SalaryFundAllocation $sub) use ($allAllocations) {
+            return [
+                'fund' => $sub,
+                'metrics' => $sub->computeTrackingMetrics($allAllocations),
+            ];
+        });
+        $distributedAmount = (int) $fund->subAllocations->sum('amount');
+        $subTotalSpent = (int) $subCards->sum(fn ($c) => $c['metrics']['total_spent']);
 
         // Fetch any undone events in the same window so admin sees reverted payments too
         $undoneLogs = PayrollMoneyLog::with(['user:id,name,hospital', 'actor:id,name'])
@@ -194,7 +221,15 @@ class SalaryMoneyLogController extends Controller
 
         $payers = $this->getEligiblePayers();
 
-        return view('admin.salary-logs.show-fund', compact('fund', 'metrics', 'undoneLogs', 'payers'));
+        return view('admin.salary-logs.show-fund', compact(
+            'fund',
+            'metrics',
+            'undoneLogs',
+            'payers',
+            'subCards',
+            'distributedAmount',
+            'subTotalSpent'
+        ));
     }
 
     /**
@@ -202,6 +237,8 @@ class SalaryMoneyLogController extends Controller
      */
     public function storeFund(Request $request)
     {
+        SalaryFundAllocation::ensureExtendedColumns();
+
         $request->merge([
             'amount' => $this->parseMoneyInput($request->input('amount')),
         ]);
@@ -210,6 +247,7 @@ class SalaryMoneyLogController extends Controller
             'title' => 'nullable|string|max:150',
             'recipient_id' => 'nullable|exists:users,id',
             'hospital' => 'nullable|in:alta,roxwood',
+            'fund_source' => 'nullable|in:dana_gaji,uang_rs',
             'amount' => 'required|integer|min:0|max:999999999999',
             'started_at' => 'required|date',
             'ended_at' => 'nullable|date|after_or_equal:started_at',
@@ -220,18 +258,26 @@ class SalaryMoneyLogController extends Controller
             'amount.integer' => 'Nominal dana harus berupa angka yang valid.',
         ]);
 
-        $startedAt = Carbon::parse($validated['started_at']);
-        $endedAt = !empty($validated['ended_at']) ? Carbon::parse($validated['ended_at']) : null;
+        $startedAt = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $validated['started_at'])
+            ? Carbon::parse($validated['started_at'])->startOfDay()
+            : Carbon::parse($validated['started_at']);
+        $endedAt = !empty($validated['ended_at'])
+            ? (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $validated['ended_at'])
+                ? Carbon::parse($validated['ended_at'])->endOfDay()
+                : Carbon::parse($validated['ended_at']))
+            : null;
+        $fundSource = $validated['fund_source'] ?? SalaryFundAllocation::SOURCE_DANA_GAJI;
 
         $title = trim((string) ($validated['title'] ?? ''));
         if ($title === '') {
             $recipientName = !empty($validated['recipient_id'])
                 ? (User::where('id', $validated['recipient_id'])->value('name') ?? 'Admin')
                 : 'Semua Pembayar';
-            $title = 'Dana Gaji ' . $startedAt->format('d M Y') . ' - ' . $recipientName;
+            $prefix = $fundSource === SalaryFundAllocation::SOURCE_UANG_RS ? 'Reimburse Uang RS' : 'Dana Gaji';
+            $title = $prefix . ' ' . $startedAt->format('d M Y') . ' - ' . $recipientName;
         }
 
-        $fund = SalaryFundAllocation::create([
+        $payload = [
             'title' => $title,
             'allocated_by' => auth()->id(),
             'recipient_id' => !empty($validated['recipient_id']) ? (int) $validated['recipient_id'] : null,
@@ -241,11 +287,31 @@ class SalaryMoneyLogController extends Controller
             'ended_at' => $endedAt,
             'status' => $endedAt && $endedAt->isPast() ? SalaryFundAllocation::STATUS_CLOSED : SalaryFundAllocation::STATUS_ACTIVE,
             'notes' => $validated['notes'] ?? null,
-        ]);
+        ];
+
+        if (Schema::hasColumn('salary_fund_allocations', 'fund_source')) {
+            $payload['fund_source'] = $fundSource;
+        }
+
+        $fund = SalaryFundAllocation::create($payload);
+
+        // If funded by Uang RS, automatically record into Salary Reimbursement tracking
+        if ($fundSource === SalaryFundAllocation::SOURCE_UANG_RS) {
+            $this->syncReimbursementRecord($fund);
+        }
+
+        $extras = [];
+        if ($fund->recipient_id) {
+            $extras[] = 'notifikasi & rincian muncul di akun penerima';
+        }
+        if ($fundSource === SalaryFundAllocation::SOURCE_UANG_RS) {
+            $extras[] = 'otomatis masuk ke daftar Reimburse';
+        }
+        $extraText = !empty($extras) ? ' (' . implode(', ', $extras) . ').' : '.';
 
         return redirect()
             ->route('admin.salary-logs.funds.show', $fund)
-            ->with('success', "Sesi dana gaji \"{$fund->title}\" berhasil dicatat. Seluruh pengeluaran gaji mulai {$startedAt->format('d M Y H:i')} kini terpantau otomatis.");
+            ->with('success', "Sesi \"{$fund->title}\" berhasil dicatat{$extraText}");
     }
 
     /**
@@ -253,6 +319,8 @@ class SalaryMoneyLogController extends Controller
      */
     public function updateFund(Request $request, SalaryFundAllocation $fund)
     {
+        SalaryFundAllocation::ensureExtendedColumns();
+
         $request->merge([
             'amount' => $this->parseMoneyInput($request->input('amount')),
         ]);
@@ -261,25 +329,107 @@ class SalaryMoneyLogController extends Controller
             'title' => 'required|string|max:150',
             'recipient_id' => 'nullable|exists:users,id',
             'hospital' => 'nullable|in:alta,roxwood',
+            'fund_source' => 'nullable|in:dana_gaji,uang_rs',
             'amount' => 'required|integer|min:0|max:999999999999',
             'started_at' => 'required|date',
             'ended_at' => 'nullable|date|after_or_equal:started_at',
             'notes' => 'nullable|string|max:2000',
         ]);
 
-        $fund->update([
+        $newRecipientId = !empty($validated['recipient_id']) ? (int) $validated['recipient_id'] : null;
+        $recipientChanged = $newRecipientId !== $fund->recipient_id;
+        $fundSource = $validated['fund_source'] ?? ($fund->fund_source ?? SalaryFundAllocation::SOURCE_DANA_GAJI);
+
+        $startedAt = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $validated['started_at'])
+            ? Carbon::parse($validated['started_at'])->startOfDay()
+            : Carbon::parse($validated['started_at']);
+        $endedAt = !empty($validated['ended_at'])
+            ? (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $validated['ended_at'])
+                ? Carbon::parse($validated['ended_at'])->endOfDay()
+                : Carbon::parse($validated['ended_at']))
+            : null;
+
+        $updatePayload = [
             'title' => trim($validated['title']),
-            'recipient_id' => !empty($validated['recipient_id']) ? (int) $validated['recipient_id'] : null,
+            'recipient_id' => $newRecipientId,
             'hospital' => !empty($validated['hospital']) ? $validated['hospital'] : null,
             'amount' => (int) $validated['amount'],
-            'started_at' => Carbon::parse($validated['started_at']),
-            'ended_at' => !empty($validated['ended_at']) ? Carbon::parse($validated['ended_at']) : null,
+            'started_at' => $startedAt,
+            'ended_at' => $endedAt,
             'notes' => $validated['notes'] ?? null,
-        ]);
+        ];
+
+        if (Schema::hasColumn('salary_fund_allocations', 'fund_source')) {
+            $updatePayload['fund_source'] = $fundSource;
+        }
+        if ($recipientChanged && Schema::hasColumn('salary_fund_allocations', 'recipient_seen_at')) {
+            $updatePayload['recipient_seen_at'] = null;
+        }
+
+        $fund->update($updatePayload);
+
+        if ($fundSource === SalaryFundAllocation::SOURCE_UANG_RS) {
+            $this->syncReimbursementRecord($fund);
+        }
 
         return redirect()
             ->back()
             ->with('success', 'Data sesi dana gaji berhasil diperbarui.');
+    }
+
+    /**
+     * Sync a Uang RS SalaryFundAllocation into the SalaryReimbursement table.
+     */
+    private function syncReimbursementRecord(SalaryFundAllocation $fund): void
+    {
+        try {
+            if (!Schema::hasTable('salary_reimbursements')) {
+                return;
+            }
+
+            $managerId = $fund->recipient_id ?? $fund->allocated_by ?? auth()->id();
+            if (!$managerId) {
+                return;
+            }
+
+            $periodStart = $fund->started_at ? $fund->started_at->toDateString() : now()->toDateString();
+            $periodEnd = $fund->ended_at ? $fund->ended_at->toDateString() : $periodStart;
+            $notePrefix = '[Reimburse - Uang RS] ' . $fund->title;
+            $fullNotes = $fund->notes ? ($notePrefix . ' | ' . $fund->notes) : $notePrefix;
+
+            $reimbursement = $fund->reimbursement_id
+                ? SalaryReimbursement::find($fund->reimbursement_id)
+                : null;
+
+            if ($reimbursement) {
+                $reimbursement->update([
+                    'manager_id' => $managerId,
+                    'period_start' => $periodStart,
+                    'period_end' => $periodEnd,
+                    'total_amount' => (int) $fund->amount,
+                    'notes' => $fullNotes,
+                ]);
+            } else {
+                $reimbursement = SalaryReimbursement::create([
+                    'manager_id' => $managerId,
+                    'period_start' => $periodStart,
+                    'period_end' => $periodEnd,
+                    'total_amount' => (int) $fund->amount,
+                    'payroll_count' => 0,
+                    'is_reimbursed' => false,
+                    'notes' => $fullNotes,
+                ]);
+
+                if (Schema::hasColumn('salary_fund_allocations', 'reimbursement_id')) {
+                    $fund->update(['reimbursement_id' => $reimbursement->id]);
+                }
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('Failed to sync Uang RS reimbursement record', [
+                'fund_id' => $fund->id,
+                'error' => $e->getMessage(),
+            ]);
+        }
     }
 
     /**

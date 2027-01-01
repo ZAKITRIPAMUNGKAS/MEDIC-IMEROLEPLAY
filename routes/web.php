@@ -267,6 +267,12 @@ Route::middleware(['auth', 'staff'])->group(function () {
     Route::post('/staff/voting/{id}/vote', [VotingController::class, 'vote'])->name('staff.voting.vote');
     Route::delete('/staff/voting/{id}/cancel-vote', [VotingController::class, 'cancelVote'])->name('staff.voting.cancel');
 
+    // Salary Fund Allocations received by staff (notifications, breakdown & sub-distribution)
+    Route::get('/staff/dana-gaji', [\App\Http\Controllers\Staff\StaffSalaryFundController::class, 'index'])->name('staff.salary-funds.index');
+    Route::get('/staff/dana-gaji/{fund}', [\App\Http\Controllers\Staff\StaffSalaryFundController::class, 'show'])->name('staff.salary-funds.show');
+    Route::post('/staff/dana-gaji/{fund}/distribute', [\App\Http\Controllers\Staff\StaffSalaryFundController::class, 'distribute'])->name('staff.salary-funds.distribute');
+    Route::delete('/staff/dana-gaji/{fund}/sub/{subFund}', [\App\Http\Controllers\Staff\StaffSalaryFundController::class, 'destroySub'])->name('staff.salary-funds.sub.destroy');
+
     // Operations routes for staff
     Route::get('/staff/operations', [\App\Http\Controllers\Staff\OperationRecordController::class, 'index'])->name('staff.operations.index');
     Route::get('/staff/operations/create', [\App\Http\Controllers\Staff\OperationRecordController::class, 'create'])->name('staff.operations.create');
