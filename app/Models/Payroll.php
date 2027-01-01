@@ -59,6 +59,14 @@ class Payroll extends Model
     }
 
     /**
+     * Get the money audit logs for this payroll.
+     */
+    public function moneyLogs()
+    {
+        return $this->hasMany(PayrollMoneyLog::class)->orderBy('occurred_at', 'desc');
+    }
+
+    /**
      * Scope for pending payrolls.
      */
     public function scopePending($query)

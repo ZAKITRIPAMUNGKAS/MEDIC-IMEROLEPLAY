@@ -406,6 +406,18 @@ Route::middleware(['auth', 'staff'])->prefix('admin')->name('admin.')->group(fun
     Route::post('/reimbursements/{reimbursement}/reimburse', [\App\Http\Controllers\Admin\SalaryReimbursementController::class, 'markAsReimbursed'])
         ->middleware('permission:manage_reimbursements')->name('reimbursements.reimburse');
 
+    // Salary Money Log & Fund Allocation Tracking (Administrator ONLY)
+    Route::middleware('admin')->prefix('salary-logs')->name('salary-logs.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\Admin\SalaryMoneyLogController::class, 'index'])->name('index');
+        Route::get('/export', [\App\Http\Controllers\Admin\SalaryMoneyLogController::class, 'export'])->name('export');
+        Route::post('/sync', [\App\Http\Controllers\Admin\SalaryMoneyLogController::class, 'syncLogs'])->name('sync');
+        Route::post('/funds', [\App\Http\Controllers\Admin\SalaryMoneyLogController::class, 'storeFund'])->name('funds.store');
+        Route::get('/funds/{fund}', [\App\Http\Controllers\Admin\SalaryMoneyLogController::class, 'showFund'])->name('funds.show');
+        Route::put('/funds/{fund}', [\App\Http\Controllers\Admin\SalaryMoneyLogController::class, 'updateFund'])->name('funds.update');
+        Route::post('/funds/{fund}/toggle-status', [\App\Http\Controllers\Admin\SalaryMoneyLogController::class, 'toggleFundStatus'])->name('funds.toggle-status');
+        Route::delete('/funds/{fund}', [\App\Http\Controllers\Admin\SalaryMoneyLogController::class, 'destroyFund'])->name('funds.destroy');
+    });
+
     // Duty Tracking & Ranking (Admin only)
     Route::get('/duty-tracking', [\App\Http\Controllers\Admin\DutyTrackingController::class, 'index'])
         ->middleware('admin')->name('duty-tracking.index');

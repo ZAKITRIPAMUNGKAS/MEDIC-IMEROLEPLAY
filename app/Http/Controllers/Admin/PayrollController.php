@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Payroll;
+use App\Models\PayrollMoneyLog;
 use App\Models\PayrollNotification;
 use App\Models\PayrollExport;
 use App\Models\User;
@@ -734,6 +735,14 @@ class PayrollController extends Controller
                 $payroll->update(['notes' => $request->notes]);
             }
 
+            // Record audit log for salary money tracking
+            PayrollMoneyLog::recordFromPayroll(
+                $payroll,
+                PayrollMoneyLog::ACTION_PAID,
+                auth()->id(),
+                $request->notes ?: null
+            );
+
             // Send notification to user
             $this->sendSalaryPaidNotification($payroll);
 
@@ -784,6 +793,14 @@ class PayrollController extends Controller
                     $payroll->update(['notes' => $notes]);
                 }
 
+                // Record audit log for salary money tracking
+                PayrollMoneyLog::recordFromPayroll(
+                    $payroll,
+                    PayrollMoneyLog::ACTION_PAID,
+                    $adminId,
+                    $notes ?: 'Pembayaran massal (Bulk)'
+                );
+
                 // Send notification safely
                 try {
                     $this->sendSalaryPaidNotification($payroll);
@@ -817,6 +834,10 @@ class PayrollController extends Controller
 
         DB::beginTransaction();
         try {
+            $previousPaidBy = $payroll->paidBy?->name;
+            $undoNote = 'Pembayaran dibatalkan oleh ' . auth()->user()->name
+                . ($previousPaidBy ? " (sebelumnya dibayar oleh {$previousPaidBy})" : '');
+
             $payroll->update([
                 'status' => 'pending',
                 'paid_at' => null,
@@ -824,6 +845,14 @@ class PayrollController extends Controller
                 'notes' => ($payroll->notes ? $payroll->notes . "\n" : '') . 
                           "Pembayaran dibatalkan pada " . now()->format('Y-m-d H:i:s') . " oleh " . auth()->user()->name
             ]);
+
+            // Record undo event in salary money audit log
+            PayrollMoneyLog::recordFromPayroll(
+                $payroll,
+                PayrollMoneyLog::ACTION_UNDONE,
+                auth()->id(),
+                $undoNote
+            );
 
             DB::commit();
 

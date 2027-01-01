@@ -21,6 +21,13 @@
                         <p class="text-xl sm:text-2xl font-bold text-white">{{ $summary['total_payrolls'] ?? 0 }}</p>
                     </div>
                     <div class="flex flex-col sm:flex-row gap-3">
+                        @if(auth()->user()->isAdmin())
+                            <a href="{{ route('admin.salary-logs.index') }}"
+                               class="w-full sm:w-auto inline-flex items-center justify-center px-4 sm:px-5 py-3 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-600 hover:to-yellow-600 text-slate-950 rounded-lg font-bold transition-all duration-300 shadow-lg"
+                               title="Lacak log uang gaji dan alokasi dana gaji">
+                                <i class="fas fa-receipt mr-2"></i><span>Log Uang Gaji</span>
+                            </a>
+                        @endif
                         <!-- Generate Payroll Button -->
                         @if(isset($canGenerateManually) && !$canGenerateManually)
                             <button disabled

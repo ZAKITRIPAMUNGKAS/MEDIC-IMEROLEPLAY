@@ -1802,6 +1802,7 @@
                                         <a href="{{ route('admin.salary-settings.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-sliders-h w-4 text-blue-500 text-sm"></i> Atur Gaji</a>
                                         @if(auth()->user()->isAdmin())
                                             <div class="my-1 border-t border-gray-100"></div>
+                                            <a href="{{ route('admin.salary-logs.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-receipt w-4 text-amber-500 text-sm"></i> Log Uang Gaji</a>
                                             <a href="{{ route('admin.reimbursements.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-file-invoice-dollar w-4 text-green-500 text-sm"></i> Reimbursement</a>
                                         @endif
                                     @endif
@@ -1950,6 +1951,14 @@
                                 class="flex items-center gap-3 text-slate-200 hover:text-white hover:bg-white/10 px-3 py-2 rounded-xl text-sm font-medium transition-colors">
                                 <i class="fas fa-list w-5 text-emerald-400 text-sm"></i>
                                 <span>Kelola Penggajian (Admin)</span>
+                            </a>
+                        @endif
+
+                        @if(auth()->user()->isAdmin())
+                            <a href="{{ route('admin.salary-logs.index') }}"
+                                class="flex items-center gap-3 text-amber-200 hover:text-white hover:bg-amber-500/20 px-3 py-2 rounded-xl text-sm font-medium transition-colors">
+                                <i class="fas fa-receipt w-5 text-amber-400 text-sm"></i>
+                                <span>Log Uang Gaji</span>
                             </a>
                         @endif
                     </div>
