@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Cache;
 use App\Models\LeaveRequest;
+use App\Models\UserWrappedView;
 use Carbon\Carbon;
 
 class DashboardController extends Controller
@@ -21,6 +22,21 @@ class DashboardController extends Controller
     public function index()
     {
         $user = Auth::user();
+
+        // Auto-show Wrapped once for every user opening Dashboard (reopenable anytime via Wrapped button)
+        if ($user) {
+            $currentYear = now()->year;
+            if (!session("wrapped_{$currentYear}_v2_viewed")) {
+                try {
+                    if (!UserWrappedView::hasViewed($user->id, $currentYear)) {
+                        return redirect()->route('wrapped.show', ['year' => $currentYear]);
+                    }
+                    session(["wrapped_{$currentYear}_v2_viewed" => true]);
+                } catch (\Throwable $e) {
+                    // Fail open to dashboard if wrapped table is unavailable
+                }
+            }
+        }
 
         // Admin bisa melihat semua, staff biasa hanya melihat rumah sakit mereka
         $isAdmin = $user->isAdmin();

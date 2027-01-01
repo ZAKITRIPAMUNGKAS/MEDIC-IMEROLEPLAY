@@ -32,6 +32,15 @@ class WrappedController extends Controller
             return $this->calculateStatistics($user, $startDate, $endDate, $isRollingYear, $year);
         });
 
+        // Mark current Wrapped edition as viewed immediately on open so auto-redirect
+        // from Dashboard/Login only happens once (users can still reopen via the Wrapped button)
+        try {
+            UserWrappedView::recordView($user->id, $year);
+            session(["wrapped_{$year}_v2_viewed" => true]);
+        } catch (\Throwable $e) {
+            // Non-blocking if table isn't migrated in an isolated environment
+        }
+
         // Get a random inspirational quote (not cached, changes each view)
         $quote = $this->getRandomQuote();
 
