@@ -533,7 +533,7 @@
                     <div class="absolute bottom-[calc(env(safe-area-inset-bottom)+20px)] left-0 w-full flex flex-col items-center justify-center gap-2 motion opacity-60"
                         data-delay="1100">
                         <div class="w-[1px] h-12 bg-gradient-to-b from-transparent via-white/50 to-transparent"></div>
-                        <span class="text-[10px] uppercase tracking-widest text-white/50">Swipe Up</span>
+                        <span class="text-[10px] uppercase tracking-widest text-white/50">Scroll / Swipe Up</span>
                     </div>
                 </div>
             </div>
@@ -1233,6 +1233,18 @@
             effect: 'slide',
             speed: 700,
             pagination: false,
+            mousewheel: {
+                enabled: true,
+                forceToAxis: true,
+                sensitivity: 1,
+                releaseOnEdges: false,
+                thresholdDelta: 20,
+                thresholdTime: 400,
+            },
+            keyboard: {
+                enabled: true,
+                onlyInViewport: true,
+            },
             on: {
                 init: function () {
                     initStoryBars(this.slides.length);
