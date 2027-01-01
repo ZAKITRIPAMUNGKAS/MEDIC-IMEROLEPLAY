@@ -16,8 +16,13 @@ return new class extends Migration
 
         SalaryFundAllocation::ensureExtendedColumns();
 
-        $wyda = User::whereRaw('LOWER(name) LIKE ?', ['%wyda%'])->orderBy('id')->first();
-        $billy = User::whereRaw('LOWER(name) LIKE ?', ['%billy%'])->orderBy('id')->first();
+        $wyda = User::whereRaw('LOWER(TRIM(name)) = ?', ['wyda cantik'])->first()
+            ?? User::whereRaw('LOWER(name) LIKE ?', ['%wyda cantik%'])->orderBy('id')->first()
+            ?? User::whereRaw('LOWER(name) LIKE ?', ['%wyda%'])->orderBy('id')->first();
+
+        $billy = User::whereRaw('LOWER(TRIM(name)) = ?', ['billy mccartney'])->first()
+            ?? User::whereRaw('LOWER(name) LIKE ?', ['%billy mccartney%'])->orderBy('id')->first()
+            ?? User::whereRaw('LOWER(name) LIKE ?', ['%billy%'])->orderBy('id')->first();
 
         $adminId = DB::table('users')
             ->leftJoin('roles', 'users.role_id', '=', 'roles.id')
@@ -112,11 +117,17 @@ return new class extends Migration
         $hasFundSource = Schema::hasColumn('salary_fund_allocations', 'fund_source');
 
         foreach ($rows as $row) {
-            $exists = SalaryFundAllocation::where('title', $row['title'])
+            $existing = SalaryFundAllocation::where('title', $row['title'])
                 ->where('started_at', $row['started_at'])
-                ->exists();
+                ->first();
 
-            if ($exists) {
+            if ($existing) {
+                if ($row['recipient_id'] && (int) $existing->recipient_id !== (int) $row['recipient_id']) {
+                    $existing->update([
+                        'recipient_id' => $row['recipient_id'],
+                        'recipient_seen_at' => null,
+                    ]);
+                }
                 continue;
             }
 
