@@ -97,16 +97,16 @@
                         @php
                             $oplasStatementText = $form->buildOplasStatementText($user->name ?? auth()->user()?->name);
                         @endphp
-                        <div class="backdrop-blur-xl border-2 border-purple-400/50 rounded-2xl shadow-2xl overflow-hidden mb-6"
-                            style="background-color: rgba(46, 16, 101, 0.78);">
-                            <div class="px-6 py-4 bg-purple-500/20 border-b border-purple-300/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="backdrop-blur-xl border-2 border-sky-400/60 rounded-2xl shadow-2xl overflow-hidden mb-6"
+                            style="background-color: rgba(7, 89, 133, 0.9);">
+                            <div class="px-6 py-4 bg-gradient-to-r from-sky-600/20 to-cyan-600/20 border-b border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                 <div class="flex items-center gap-3">
-                                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-500 to-indigo-500 flex items-center justify-center shadow">
+                                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-500 to-cyan-500 flex items-center justify-center shadow">
                                         <i class="fas fa-file-contract text-white"></i>
                                     </div>
                                     <div>
                                         <h2 class="text-base sm:text-lg font-bold text-white">Surat Pernyataan Operasi Plastik (FiveM)</h2>
-                                        <p class="text-xs text-purple-200/85">Tinggal klik tombol salin lalu paste langsung di FiveM.</p>
+                                        <p class="text-xs text-sky-200/85">Tinggal klik tombol salin lalu paste langsung di FiveM.</p>
                                     </div>
                                 </div>
                                 <button type="button" id="copyOplasDetailBtn" onclick="copyOplasDetail()"
@@ -117,7 +117,8 @@
                             </div>
                             <div class="p-5 sm:p-6">
                                 <textarea id="oplasStatementBox" readonly rows="15"
-                                    class="w-full rounded-xl bg-slate-950/75 border border-purple-300/25 text-purple-50 font-mono text-xs sm:text-sm leading-relaxed p-4 focus:outline-none">{{ $oplasStatementText }}</textarea>
+                                    style="background-color: rgba(12, 34, 56, 0.85); color: #f0f9ff; border: 1px solid rgba(56, 189, 248, 0.35);"
+                                    class="w-full rounded-xl font-mono text-xs sm:text-sm leading-relaxed p-4 focus:outline-none">{{ $oplasStatementText }}</textarea>
                             </div>
                         </div>
                         <script>
