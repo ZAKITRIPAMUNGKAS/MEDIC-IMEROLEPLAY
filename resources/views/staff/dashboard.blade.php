@@ -708,11 +708,11 @@
                                 <i class="fa-solid fa-clock w-4 text-center text-sky-300"></i>
                                 <span>Mulai Sesi Absensi</span>
                             </a>
-                            <a href="#leaderboardSection" class="sidebar-sublink text-sky-300/80">
+                            <a href="#leaderboardSection" onclick="openLeaderboardCard('leaderboardAbsensiBody', 'leaderboardAbsensiHeader', 'leaderboardAbsensiToggleLabel', 'leaderboardAbsensiToggleIcon')" class="sidebar-sublink text-sky-300/80">
                                 <i class="fa-solid fa-trophy w-4 text-center text-amber-300"></i>
                                 <span>Leaderboard Absensi</span>
                             </a>
-                            <a href="#leaderboardSuratSection" class="sidebar-sublink text-sky-300/80">
+                            <a href="#leaderboardSuratSection" onclick="openLeaderboardCard('leaderboardSuratBody', 'leaderboardSuratHeader', 'leaderboardSuratToggleLabel', 'leaderboardSuratToggleIcon')" class="sidebar-sublink text-sky-300/80">
                                 <i class="fa-solid fa-file-signature w-4 text-center text-cyan-300"></i>
                                 <span>Leaderboard Surat</span>
                             </a>
@@ -1707,12 +1707,17 @@
                 @php
                     $canSeeSuratLb = auth()->user()->isAdmin() || (optional(auth()->user()->role)->level ?? 0) >= 2;
                 @endphp
+                @php
+                    $lbAbsensiDefaultOpen = request()->hasAny(['lb_month', 'lb_start', 'lb_end']);
+                @endphp
                 <div class="grid grid-cols-1 {{ $canSeeSuratLb ? 'lg:grid-cols-2' : '' }} gap-6 items-start">
 
                     <!-- KIRI: LEADERBOARD ABSENSI (DUTY) -->
-                    <section id="leaderboardSection" class="soft-card rounded-3xl p-5 lg:p-6 space-y-4">
-                        <!-- Header -->
-                        <div class="flex items-start sm:items-center justify-between gap-2 pb-3 border-b border-sky-800/60">
+                    <section id="leaderboardSection" class="soft-card rounded-3xl p-5 lg:p-6">
+                        <!-- Header (Clickable Toggle) -->
+                        <div id="leaderboardAbsensiHeader"
+                             onclick="toggleLeaderboardCard('leaderboardAbsensiBody', 'leaderboardAbsensiHeader', 'leaderboardAbsensiToggleLabel', 'leaderboardAbsensiToggleIcon')"
+                             class="flex items-start sm:items-center justify-between gap-2 cursor-pointer select-none {{ $lbAbsensiDefaultOpen ? 'pb-3 border-b border-sky-800/60' : '' }}">
                             <div class="flex items-center gap-2.5 min-w-0">
                                 <div class="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-400/30 text-amber-400 flex items-center justify-center text-lg shadow-xs shrink-0">
                                     <i class="fa-solid fa-trophy"></i>
@@ -1729,9 +1734,15 @@
                                 <span class="text-xs font-bold bg-sky-500/25 border border-sky-400/30 text-cyan-200 px-2.5 py-1 rounded-full">
                                     <i class="fa-solid fa-users mr-1"></i>{{ $leaderboard->count() }} Staf
                                 </span>
+                                <button type="button"
+                                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-[11px] font-bold text-sky-100 transition">
+                                    <span id="leaderboardAbsensiToggleLabel">{{ $lbAbsensiDefaultOpen ? 'Sembunyikan' : 'Tampilkan' }}</span>
+                                    <i id="leaderboardAbsensiToggleIcon" class="fa-solid fa-chevron-down text-[10px] transition-transform duration-200 {{ $lbAbsensiDefaultOpen ? 'rotate-180' : '' }}"></i>
+                                </button>
                             </div>
                         </div>
 
+                        <div id="leaderboardAbsensiBody" class="{{ $lbAbsensiDefaultOpen ? '' : 'hidden' }} space-y-4 pt-4">
                         <!-- Filter Controls (Compact) -->
                         <form method="GET" action="{{ url()->current() }}" id="lb-filter-form" class="bg-sky-950/60 p-3 rounded-2xl border border-sky-500/30 flex flex-col gap-2.5">
                             @if(request('year'))
@@ -1814,13 +1825,16 @@
                                 </div>
                             @endforelse
                         </div>
+                        </div>
                     </section>
 
                     <!-- KANAN: LEADERBOARD PENANGANAN SURAT BULANAN -->
                     @if($canSeeSuratLb)
-                    <section id="leaderboardSuratSection" class="soft-card rounded-3xl p-5 lg:p-6 space-y-4">
-                        <!-- Header -->
-                        <div class="flex items-start sm:items-center justify-between gap-2 pb-3 border-b border-sky-800/60">
+                    <section id="leaderboardSuratSection" class="soft-card rounded-3xl p-5 lg:p-6">
+                        <!-- Header (Clickable Toggle) -->
+                        <div id="leaderboardSuratHeader"
+                             onclick="toggleLeaderboardCard('leaderboardSuratBody', 'leaderboardSuratHeader', 'leaderboardSuratToggleLabel', 'leaderboardSuratToggleIcon')"
+                             class="flex items-start sm:items-center justify-between gap-2 cursor-pointer select-none">
                             <div class="flex items-center gap-2.5 min-w-0">
                                 <div class="w-10 h-10 rounded-2xl bg-cyan-500/20 border border-cyan-400/30 text-cyan-300 flex items-center justify-center text-lg shadow-xs shrink-0">
                                     <i class="fa-solid fa-file-signature"></i>
@@ -1834,15 +1848,18 @@
                                 </div>
                             </div>
                             <div class="flex items-center gap-2 shrink-0">
-                                <span class="lg:hidden text-[10px] text-sky-300/70 font-semibold flex items-center gap-1 bg-sky-900/40 px-2 py-0.5 rounded-md border border-sky-600/30">
-                                    <i class="fa-solid fa-arrows-left-right text-[8px] text-cyan-400"></i> Geser
-                                </span>
                                 <span class="text-xs font-bold bg-sky-500/25 border border-sky-400/30 text-cyan-200 px-2.5 py-1 rounded-full">
                                     <i class="fa-solid fa-users mr-1"></i>{{ $formLeaderboard->count() }} Staf
                                 </span>
+                                <button type="button"
+                                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-[11px] font-bold text-sky-100 transition">
+                                    <span id="leaderboardSuratToggleLabel">Tampilkan</span>
+                                    <i id="leaderboardSuratToggleIcon" class="fa-solid fa-chevron-down text-[10px] transition-transform duration-200"></i>
+                                </button>
                             </div>
                         </div>
 
+                        <div id="leaderboardSuratBody" class="hidden pt-4">
                         <!-- Table Container -->
                         <div class="table-responsive overflow-x-auto bg-sky-950/60 rounded-2xl border border-sky-500/25">
                             <table class="w-full min-w-[420px] text-left border-collapse">
@@ -1934,6 +1951,7 @@
                                 </tbody>
                             </table>
                         </div>
+                        </div>
                     </section>
                     @endif
 
@@ -2017,6 +2035,15 @@
                                                 <a href="{{ route('staff.forms.show', $form->id) }}" class="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-white font-bold text-xs flex items-center gap-1.5 transition shadow-xs">
                                                     <i class="fa-solid fa-eye"></i> Lihat
                                                 </a>
+                                                @if($form->form_type === 'operasi_plastik')
+                                                    <button type="button"
+                                                        onclick="copyOplasStatement(this)"
+                                                        data-statement="{{ $form->buildOplasStatementText(auth()->user()->name ?? null) }}"
+                                                        class="px-3 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs flex items-center gap-1.5 transition shadow-xs"
+                                                        title="Copy Surat Pernyataan Operasi Plastik untuk FiveM">
+                                                        <i class="fa-solid fa-copy"></i> <span>Copy Surat</span>
+                                                    </button>
+                                                @endif
                                                 @if($form->status === 'pending')
                                                     @if($canApprove)
                                                         <button type="button" onclick="approveForm({{ $form->id }}, this)" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center gap-1 transition shadow-xs">
@@ -2251,6 +2278,69 @@
             if (modal) {
                 modal.classList.add('hidden');
                 modal.classList.remove('flex');
+            }
+        }
+
+        // Copy Surat Pernyataan Operasi Plastik (FiveM)
+        function copyOplasStatement(btn) {
+            const text = btn.getAttribute('data-statement') || '';
+            const span = btn.querySelector('span');
+            const originalText = span ? span.textContent : 'Copy Surat';
+
+            const onCopied = () => {
+                if (span) span.textContent = 'Tersalin!';
+                btn.classList.add('ring-2', 'ring-emerald-300');
+                setTimeout(() => {
+                    if (span) span.textContent = originalText;
+                    btn.classList.remove('ring-2', 'ring-emerald-300');
+                }, 1800);
+            };
+
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(text).then(onCopied).catch(() => fallbackCopyOplas(text, onCopied));
+            } else {
+                fallbackCopyOplas(text, onCopied);
+            }
+        }
+
+        function fallbackCopyOplas(text, onCopied) {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.focus();
+            ta.select();
+            try {
+                document.execCommand('copy');
+                onCopied();
+            } catch (e) {}
+            document.body.removeChild(ta);
+        }
+
+        // Collapsible Leaderboard Cards (hidden by default on dashboard load)
+        function toggleLeaderboardCard(bodyId, headerId, labelId, iconId) {
+            const body = document.getElementById(bodyId);
+            const header = document.getElementById(headerId);
+            const label = document.getElementById(labelId);
+            const icon = document.getElementById(iconId);
+            if (!body) return;
+
+            const willOpen = body.classList.contains('hidden');
+            body.classList.toggle('hidden', !willOpen);
+            if (header) {
+                header.classList.toggle('pb-3', willOpen);
+                header.classList.toggle('border-b', willOpen);
+                header.classList.toggle('border-sky-800/60', willOpen);
+            }
+            if (label) label.textContent = willOpen ? 'Sembunyikan' : 'Tampilkan';
+            if (icon) icon.classList.toggle('rotate-180', willOpen);
+        }
+
+        function openLeaderboardCard(bodyId, headerId, labelId, iconId) {
+            const body = document.getElementById(bodyId);
+            if (body && body.classList.contains('hidden')) {
+                toggleLeaderboardCard(bodyId, headerId, labelId, iconId);
             }
         }
 

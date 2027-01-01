@@ -93,6 +93,57 @@
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <!-- Informasi Utama -->
                 <div class="lg:col-span-2">
+                    @if($form->form_type === 'operasi_plastik')
+                        @php
+                            $oplasStatementText = $form->buildOplasStatementText($user->name ?? auth()->user()?->name);
+                        @endphp
+                        <div class="backdrop-blur-xl border-2 border-purple-400/50 rounded-2xl shadow-2xl overflow-hidden mb-6"
+                            style="background-color: rgba(46, 16, 101, 0.78);">
+                            <div class="px-6 py-4 bg-purple-500/20 border-b border-purple-300/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-purple-500 to-indigo-500 flex items-center justify-center shadow">
+                                        <i class="fas fa-file-contract text-white"></i>
+                                    </div>
+                                    <div>
+                                        <h2 class="text-base sm:text-lg font-bold text-white">Surat Pernyataan Operasi Plastik (FiveM)</h2>
+                                        <p class="text-xs text-purple-200/85">Tinggal klik tombol salin lalu paste langsung di FiveM.</p>
+                                    </div>
+                                </div>
+                                <button type="button" id="copyOplasDetailBtn" onclick="copyOplasDetail()"
+                                    class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 text-white text-xs sm:text-sm font-bold shadow-lg transition">
+                                    <i class="fas fa-copy"></i>
+                                    <span id="copyOplasDetailLabel">Copy untuk FiveM</span>
+                                </button>
+                            </div>
+                            <div class="p-5 sm:p-6">
+                                <textarea id="oplasStatementBox" readonly rows="15"
+                                    class="w-full rounded-xl bg-slate-950/75 border border-purple-300/25 text-purple-50 font-mono text-xs sm:text-sm leading-relaxed p-4 focus:outline-none">{{ $oplasStatementText }}</textarea>
+                            </div>
+                        </div>
+                        <script>
+                            function copyOplasDetail() {
+                                const box = document.getElementById('oplasStatementBox');
+                                const label = document.getElementById('copyOplasDetailLabel');
+                                if (!box) return;
+                                const onDone = () => {
+                                    if (label) label.textContent = 'Tersalin!';
+                                    setTimeout(() => { if (label) label.textContent = 'Copy untuk FiveM'; }, 1800);
+                                };
+                                if (navigator.clipboard && window.isSecureContext) {
+                                    navigator.clipboard.writeText(box.value).then(onDone).catch(() => {
+                                        box.select();
+                                        document.execCommand('copy');
+                                        onDone();
+                                    });
+                                } else {
+                                    box.select();
+                                    document.execCommand('copy');
+                                    onDone();
+                                }
+                            }
+                        </script>
+                    @endif
+
                     <!-- Informasi Pasien & Data Formulir Lengkap -->
                     <div class="backdrop-blur-xl border-2 border-sky-400/60 rounded-2xl shadow-2xl overflow-hidden mb-6"
                         style="background-color: rgba(7, 89, 133, 0.9);">

@@ -42,7 +42,7 @@
 
             {{-- Searchable Anggota Dropdown --}}
             <div class="relative sm:col-span-1" id="contractSelectContainer">
-                <label class="block text-xs text-white/50 mb-1">Anggota Medis *</label>
+                <label class="block text-xs text-white/50 mb-1">Anggota Medis * <span class="text-sky-300/80">({{ $belumCount ?? $staffList->count() }} belum punya kontrak)</span></label>
                 <input type="hidden" name="user_id" id="contract_user_id" required>
 
                 {{-- Trigger Button --}}
@@ -149,47 +149,143 @@
         </form>
     </div>
 
-    {{-- Tabel --}}
+    {{-- Tabel + Filter Status Sertif & Search Nama --}}
     <div class="bg-white/5 backdrop-blur-xl border border-white/10 rounded-2xl overflow-hidden">
-        @if($contracts->isEmpty())
-        <div class="flex flex-col items-center justify-center py-16 text-white/40"><i class="fas fa-file-contract text-4xl mb-3"></i><p class="text-sm">Belum ada kontrak medis diterbitkan.</p></div>
-        @else
-        <div class="overflow-x-auto">
-            <table class="w-full text-sm">
-                <thead class="border-b border-white/10 text-xs text-white/50 uppercase tracking-wider">
-                    <tr><th class="text-left px-5 py-3">Anggota</th><th class="text-left px-5 py-3">Judul</th><th class="text-left px-5 py-3">No. Kontrak</th><th class="text-left px-5 py-3">Terbit</th><th class="text-left px-5 py-3">Berakhir</th><th class="text-left px-5 py-3">Status</th><th class="px-5 py-3">Aksi</th></tr>
-                </thead>
-                <tbody class="divide-y divide-white/5">
-                    @foreach($contracts as $c)
-                    <tr class="hover:bg-white/5 transition-colors">
-                        <td class="px-5 py-3.5"><div class="text-white font-medium">{{ $c->user?->name }}</div><div class="text-white/40 text-xs">{{ $c->user?->staff_id }}</div></td>
-                        <td class="px-5 py-3.5 text-white/80">{{ $c->title }}</td>
-                        <td class="px-5 py-3.5 text-white/70 font-mono text-xs">{{ $c->certificate_number ?? '—' }}</td>
-                        <td class="px-5 py-3.5 text-white/70">{{ $c->issue_date?->format('d M Y') }}</td>
-                        <td class="px-5 py-3.5 text-white/70">
-                            @if($c->expiry_date)
-                                {{ $c->expiry_date->format('d M Y') }}
-                            @else
-                                <span class="text-emerald-400 text-xs font-semibold">Permanen</span>
-                            @endif
-                        </td>
-                        <td class="px-5 py-3.5"><span class="px-2 py-0.5 rounded-full text-xs font-semibold {{ $c->status === 'active' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-red-500/20 text-red-300 border border-red-500/30' }}">{{ ucfirst($c->status) }}</span></td>
-                        <td class="px-5 py-3.5">
-                            @if($c->status === 'active')
-                            <form method="POST" action="{{ route('portal.ie.revoke', $c) }}">
-                                @csrf
-                                <button type="submit" onclick="return confirm('Cabut kontrak {{ addslashes($c->user?->name) }}?')" class="px-3 py-1 bg-red-500/20 hover:bg-red-500/30 text-red-300 text-xs font-medium rounded-lg border border-red-500/30">
-                                    <i class="fas fa-ban text-[10px]"></i> Cabut
-                                </button>
-                            </form>
-                            @endif
-                        </td>
-                    </tr>
-                    @endforeach
-                </tbody>
-            </table>
+        <div class="p-4 sm:p-5 border-b border-white/10 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            {{-- Filter Tabs: Semua / Sudah Punya Sertif / Belum Punya Sertif --}}
+            <div class="flex flex-wrap items-center gap-2">
+                <a href="{{ route('portal.ie.index', array_filter(['cert_status' => 'all', 'q' => $search])) }}"
+                   class="px-3.5 py-2 rounded-xl text-xs font-semibold transition border {{ ($certStatus ?? 'all') === 'all' ? 'bg-sky-500 text-white border-sky-400 shadow' : 'bg-white/5 text-white/70 border-white/10 hover:bg-white/10 hover:text-white' }}">
+                    Semua Kontrak <span class="ml-1 opacity-80">({{ $totalContractsCount ?? 0 }})</span>
+                </a>
+                <a href="{{ route('portal.ie.index', array_filter(['cert_status' => 'sudah', 'q' => $search])) }}"
+                   class="px-3.5 py-2 rounded-xl text-xs font-semibold transition border {{ ($certStatus ?? 'all') === 'sudah' ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow font-bold' : 'bg-white/5 text-emerald-200 border-emerald-400/20 hover:bg-emerald-500/15' }}">
+                    <i class="fas fa-check-circle mr-1"></i>Sudah Punya Sertif <span class="ml-1 opacity-85">({{ $sudahCount ?? 0 }})</span>
+                </a>
+                <a href="{{ route('portal.ie.index', array_filter(['cert_status' => 'belum', 'q' => $search])) }}"
+                   class="px-3.5 py-2 rounded-xl text-xs font-semibold transition border {{ ($certStatus ?? 'all') === 'belum' ? 'bg-amber-400 text-slate-950 border-amber-300 shadow font-bold' : 'bg-white/5 text-amber-200 border-amber-400/20 hover:bg-amber-500/15' }}">
+                    <i class="fas fa-clock mr-1"></i>Belum Punya Sertif <span class="ml-1 opacity-85">({{ $belumCount ?? 0 }})</span>
+                </a>
+            </div>
+
+            {{-- Search Nama Form --}}
+            <form method="GET" action="{{ route('portal.ie.index') }}" class="flex items-center gap-2 w-full lg:w-auto">
+                <input type="hidden" name="cert_status" value="{{ $certStatus ?? 'all' }}">
+                <div class="relative flex-1 lg:w-64">
+                    <i class="fas fa-search absolute left-3.5 top-1/2 -translate-y-1/2 text-sky-300/70 text-xs"></i>
+                    <input type="text" name="q" value="{{ $search ?? '' }}" placeholder="Cari nama / ID staf..."
+                           class="w-full pl-9 pr-3 py-2 bg-slate-900/80 border border-white/15 focus:border-sky-400 rounded-xl text-white text-xs sm:text-sm placeholder-white/40 focus:outline-none">
+                </div>
+                <button type="submit" class="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-bold transition">
+                    Cari
+                </button>
+                @if(!empty($search))
+                    <a href="{{ route('portal.ie.index', ['cert_status' => $certStatus ?? 'all']) }}"
+                       class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white/80 text-xs font-semibold transition" title="Reset pencarian">
+                        <i class="fas fa-times"></i>
+                    </a>
+                @endif
+            </form>
         </div>
-        <div class="px-5 py-3 border-t border-white/10">{{ $contracts->links() }}</div>
+
+        @if(($certStatus ?? 'all') === 'belum')
+            {{-- Daftar Anggota yang BELUM Punya Sertif/Kontrak --}}
+            @if($uncontractedStaff->isEmpty())
+                <div class="flex flex-col items-center justify-center py-16 text-white/50">
+                    <i class="fas fa-check-double text-4xl mb-3 text-emerald-400/70"></i>
+                    <p class="text-sm">{{ !empty($search) ? 'Tidak ada anggota belum berkontrak yang cocok dengan pencarian.' : 'Semua anggota medis sudah memiliki kontrak aktif.' }}</p>
+                </div>
+            @else
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm">
+                        <thead class="border-b border-white/10 text-xs text-white/50 uppercase tracking-wider">
+                            <tr>
+                                <th class="text-left px-5 py-3">Anggota</th>
+                                <th class="text-left px-5 py-3">Jabatan</th>
+                                <th class="text-left px-5 py-3">Status Akun</th>
+                                <th class="text-left px-5 py-3">Status Sertif / Kontrak</th>
+                                <th class="text-left px-5 py-3">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-white/5">
+                            @foreach($uncontractedStaff as $member)
+                                @php
+                                    $mRole = $member->medicRole?->display_name ?? $member->role?->display_name ?? 'Staf';
+                                    $mPaused = !$member->is_active;
+                                @endphp
+                                <tr class="hover:bg-white/5 transition-colors">
+                                    <td class="px-5 py-3.5">
+                                        <div class="text-white font-medium">{{ $member->name }}</div>
+                                        <div class="text-white/40 text-xs font-mono">{{ $member->staff_id ?? '-' }}</div>
+                                    </td>
+                                    <td class="px-5 py-3.5 text-sky-200 text-xs font-semibold">{{ $mRole }}</td>
+                                    <td class="px-5 py-3.5">
+                                        @if($member->is_active)
+                                            <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Aktif</span>
+                                        @else
+                                            <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-300 border border-amber-500/30">Paused</span>
+                                        @endif
+                                    </td>
+                                    <td class="px-5 py-3.5">
+                                        <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/35">
+                                            <i class="fas fa-clock mr-1 text-[10px]"></i>Belum Punya Sertif
+                                        </span>
+                                    </td>
+                                    <td class="px-5 py-3.5">
+                                        <button type="button"
+                                            onclick="pickUncontractedMember({{ $member->id }}, '{{ addslashes($member->name) }}', '{{ $member->staff_id ?? '-' }}', '{{ addslashes($mRole) }}', {{ $mPaused ? 'true' : 'false' }})"
+                                            class="px-3 py-1.5 bg-sky-500/25 hover:bg-sky-500/40 text-sky-200 text-xs font-semibold rounded-lg border border-sky-400/35 transition">
+                                            <i class="fas fa-plus-circle mr-1"></i>Terbitkan Kontrak
+                                        </button>
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+                <div class="px-5 py-3 border-t border-white/10">{{ $uncontractedStaff->links() }}</div>
+            @endif
+        @else
+            @if($contracts->isEmpty())
+            <div class="flex flex-col items-center justify-center py-16 text-white/40"><i class="fas fa-file-contract text-4xl mb-3"></i><p class="text-sm">{{ !empty($search) ? 'Tidak ada kontrak yang cocok dengan pencarian.' : 'Belum ada kontrak medis diterbitkan.' }}</p></div>
+            @else
+            <div class="overflow-x-auto">
+                <table class="w-full text-sm">
+                    <thead class="border-b border-white/10 text-xs text-white/50 uppercase tracking-wider">
+                        <tr><th class="text-left px-5 py-3">Anggota</th><th class="text-left px-5 py-3">Judul</th><th class="text-left px-5 py-3">No. Kontrak</th><th class="text-left px-5 py-3">Terbit</th><th class="text-left px-5 py-3">Berakhir</th><th class="text-left px-5 py-3">Status</th><th class="px-5 py-3">Aksi</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-white/5">
+                        @foreach($contracts as $c)
+                        <tr class="hover:bg-white/5 transition-colors">
+                            <td class="px-5 py-3.5"><div class="text-white font-medium">{{ $c->user?->name }}</div><div class="text-white/40 text-xs">{{ $c->user?->staff_id }}</div></td>
+                            <td class="px-5 py-3.5 text-white/80">{{ $c->title }}</td>
+                            <td class="px-5 py-3.5 text-white/70 font-mono text-xs">{{ $c->certificate_number ?? '—' }}</td>
+                            <td class="px-5 py-3.5 text-white/70">{{ $c->issue_date?->format('d M Y') }}</td>
+                            <td class="px-5 py-3.5 text-white/70">
+                                @if($c->expiry_date)
+                                    {{ $c->expiry_date->format('d M Y') }}
+                                @else
+                                    <span class="text-emerald-400 text-xs font-semibold">Permanen</span>
+                                @endif
+                            </td>
+                            <td class="px-5 py-3.5"><span class="px-2 py-0.5 rounded-full text-xs font-semibold {{ $c->status === 'active' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-red-500/20 text-red-300 border border-red-500/30' }}">{{ ucfirst($c->status) }}</span></td>
+                            <td class="px-5 py-3.5">
+                                @if($c->status === 'active')
+                                <form method="POST" action="{{ route('portal.ie.revoke', $c) }}">
+                                    @csrf
+                                    <button type="submit" onclick="return confirm('Cabut kontrak {{ addslashes($c->user?->name) }}?')" class="px-3 py-1 bg-red-500/20 hover:bg-red-500/30 text-red-300 text-xs font-medium rounded-lg border border-red-500/30">
+                                        <i class="fas fa-ban text-[10px]"></i> Cabut
+                                    </button>
+                                </form>
+                                @endif
+                            </td>
+                        </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+            <div class="px-5 py-3 border-t border-white/10">{{ $contracts->links() }}</div>
+            @endif
         @endif
     </div>
 </div>
@@ -286,6 +382,14 @@ function selectContractMember(id, name, staffId, roleTitle, isPaused) {
     `;
 
     closeContractDropdown();
+}
+
+function pickUncontractedMember(id, name, staffId, roleTitle, isPaused) {
+    selectContractMember(id, name, staffId, roleTitle, isPaused);
+    const container = document.getElementById('contractSelectContainer');
+    if (container) {
+        container.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
 }
 </script>
 @endsection

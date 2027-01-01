@@ -26,26 +26,88 @@ class IeContractController extends Controller
     {
         $this->checkIsIe();
         $user = Auth::user();
+        $hospital = $user->hospital ?? 'alta';
 
-        $query = MemberCertification::with(['user:id,name,staff_id', 'issuedBy:id,name'])
-            ->where('type', 'medical_contract')
-            ->whereHas('user', fn($q) => $q->where('hospital', $user->hospital ?? 'alta'))
-            ->latest();
-
-        if ($search = $request->get('q')) {
-            $query->whereHas('user', fn($q) => $q->where('name', 'like', "%{$search}%")
-                ->orWhere('staff_id', 'like', "%{$search}%"));
+        $search = trim((string) $request->get('q', ''));
+        $certStatus = $request->get('cert_status', 'all'); // all, sudah, belum
+        if (!in_array($certStatus, ['all', 'sudah', 'belum'], true)) {
+            $certStatus = 'all';
         }
 
-        $contracts = $query->paginate(30)->withQueryString();
+        // IDs of members in this hospital who already have an active medical contract
+        $usersWithActiveContractIds = MemberCertification::where('type', 'medical_contract')
+            ->where('status', 'active')
+            ->whereHas('user', fn ($q) => $q->where('hospital', $hospital))
+            ->pluck('user_id')
+            ->unique()
+            ->values();
 
-        $staffList = User::where('hospital', $user->hospital ?? 'alta')
+        // Dropdown list: ONLY medical staff who do NOT yet have an active contract
+        $staffList = User::where('hospital', $hospital)
             ->whereNotNull('role_id')
+            ->whereNotIn('id', $usersWithActiveContractIds)
             ->with(['role', 'medicRole'])
             ->orderByRoleLevel()
             ->get(['id', 'name', 'staff_id', 'citizen_id', 'role_id', 'medic_role_id', 'batch', 'is_active']);
 
-        return view('portal.ie.index', compact('contracts', 'staffList'));
+        // Counts for filter pills
+        $totalContractsCount = MemberCertification::where('type', 'medical_contract')
+            ->whereHas('user', fn ($q) => $q->where('hospital', $hospital))
+            ->count();
+        $sudahCount = $usersWithActiveContractIds->count();
+        $belumCount = $staffList->count();
+
+        // Bottom table data based on filter
+        $contracts = collect();
+        $uncontractedStaff = collect();
+
+        if ($certStatus === 'belum') {
+            $uncontractedQuery = User::where('hospital', $hospital)
+                ->whereNotNull('role_id')
+                ->whereNotIn('id', $usersWithActiveContractIds)
+                ->with(['role', 'medicRole'])
+                ->orderByRoleLevel();
+
+            if ($search !== '') {
+                $uncontractedQuery->where(function ($q) use ($search) {
+                    $q->where('name', 'like', "%{$search}%")
+                        ->orWhere('staff_id', 'like', "%{$search}%")
+                        ->orWhere('citizen_id', 'like', "%{$search}%");
+                });
+            }
+
+            $uncontractedStaff = $uncontractedQuery->paginate(30)->withQueryString();
+        } else {
+            $query = MemberCertification::with(['user:id,name,staff_id', 'issuedBy:id,name'])
+                ->where('type', 'medical_contract')
+                ->whereHas('user', fn ($q) => $q->where('hospital', $hospital))
+                ->latest();
+
+            if ($certStatus === 'sudah') {
+                $query->where('status', 'active');
+            }
+
+            if ($search !== '') {
+                $query->where(function ($q) use ($search) {
+                    $q->whereHas('user', fn ($uq) => $uq->where('name', 'like', "%{$search}%")
+                        ->orWhere('staff_id', 'like', "%{$search}%"))
+                        ->orWhere('certificate_number', 'like', "%{$search}%");
+                });
+            }
+
+            $contracts = $query->paginate(30)->withQueryString();
+        }
+
+        return view('portal.ie.index', compact(
+            'contracts',
+            'uncontractedStaff',
+            'staffList',
+            'certStatus',
+            'search',
+            'totalContractsCount',
+            'sudahCount',
+            'belumCount'
+        ));
     }
 
     /**

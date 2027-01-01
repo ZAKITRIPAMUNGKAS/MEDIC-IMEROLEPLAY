@@ -252,10 +252,19 @@
                                         @php
                                             $canApprove = $form->status === 'pending' && $user->canApproveForm($form->form_type);
                                         @endphp
-                                        <div class="flex flex-col sm:flex-row gap-2">
+                                        <div class="flex flex-col sm:flex-row flex-wrap gap-2">
                                             <a href="{{ route('staff.forms.show', $form->id) }}" class="inline-flex items-center justify-center px-3 py-2 bg-gradient-to-r from-sky-500 to-cyan-500 text-white text-xs sm:text-sm font-bold rounded-xl hover:from-sky-600 hover:to-cyan-600 transition-all duration-300 transform hover:scale-105 shadow-lg">
                                                 <i class="fas fa-eye mr-2"></i>Lihat
                                             </a>
+                                            @if($form->form_type === 'operasi_plastik')
+                                                <button type="button"
+                                                    onclick="copyOplasStatement(this)"
+                                                    data-statement="{{ $form->buildOplasStatementText($user->name ?? null) }}"
+                                                    class="inline-flex items-center justify-center px-3 py-2 bg-gradient-to-r from-purple-500 to-indigo-500 text-white text-xs sm:text-sm font-bold rounded-xl hover:from-purple-600 hover:to-indigo-600 transition-all duration-300 transform hover:scale-105 shadow-lg"
+                                                    title="Copy Surat Pernyataan Operasi Plastik untuk FiveM">
+                                                    <i class="fas fa-copy mr-2"></i><span>Copy Surat</span>
+                                                </button>
+                                            @endif
                                             
                                             @if($form->status === 'pending')
                                                 @if($canApprove)
@@ -337,6 +346,44 @@
 
 @push('scripts')
 <script>
+    function copyOplasStatement(btn) {
+        const text = btn.getAttribute('data-statement') || '';
+        const span = btn.querySelector('span');
+        const originalText = span ? span.textContent : 'Copy Surat';
+
+        const onCopied = () => {
+            if (span) span.textContent = 'Tersalin!';
+            btn.classList.add('ring-2', 'ring-emerald-300');
+            setTimeout(() => {
+                if (span) span.textContent = originalText;
+                btn.classList.remove('ring-2', 'ring-emerald-300');
+            }, 1800);
+        };
+
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(text).then(onCopied).catch(() => fallbackCopyOplas(text, onCopied));
+        } else {
+            fallbackCopyOplas(text, onCopied);
+        }
+    }
+
+    function fallbackCopyOplas(text, onCopied) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        try {
+            document.execCommand('copy');
+            onCopied();
+        } catch (e) {
+            alert('Gagal menyalin otomatis. Silakan buka Detail Formulir untuk menyalin manual.');
+        }
+        document.body.removeChild(ta);
+    }
+
     // Auto-sync Jenis Surat dan Kategori dropdown
     document.addEventListener('DOMContentLoaded', function() {
         const typeSelect = document.querySelector('select[name="type"]');
