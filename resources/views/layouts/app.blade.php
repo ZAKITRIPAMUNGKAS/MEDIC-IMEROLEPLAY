@@ -1417,47 +1417,48 @@
 
 <body class="min-h-screen">
     <!-- Navigation -->
-    <nav class="fixed w-full top-0 z-[9999] shadow-lg" style="background-color: #0c4a6e !important; background: linear-gradient(135deg, #0c4a6e 0%, #075985 100%) !important; border-bottom: 1px solid rgba(14, 165, 233, 0.35);">
+    <nav class="fixed w-full top-0 z-[9999] shadow-lg backdrop-blur-md" style="background-color: rgba(12, 74, 110, 0.94) !important; background: linear-gradient(135deg, rgba(12, 74, 110, 0.96) 0%, rgba(7, 89, 133, 0.96) 100%) !important; border-bottom: 1px solid rgba(56, 189, 248, 0.28);">
         <div class="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="flex justify-between items-center h-16">
+            <div class="flex justify-between items-center h-16 gap-4">
 
-                {{-- Brand Logo --}}
-                <a href="{{ route('public.index') }}" class="flex-shrink-0 flex items-center gap-2.5 group">
+                {{-- ZONE 1: Brand Logo (Protected from overlap) --}}
+                <a href="{{ route('public.index') }}" class="flex-shrink-0 flex items-center gap-2.5 group whitespace-nowrap">
                     <div class="flex items-center gap-1.5 bg-white/95 px-2 py-1 rounded-xl shadow-md group-hover:shadow-lg group-hover:bg-white transition-all duration-300">
                         <img src="{{ asset('images/motionlife-logo.png') }}" alt="EMS Alta" class="h-6 w-6 object-contain" style="height: 24px; width: 24px; max-width: 24px; max-height: 24px; object-fit: contain;" title="Alta Hospital (EMS)">
                         <div class="h-4 w-px bg-slate-300"></div>
                         <img src="{{ asset('images/logo rhv2.png') }}" alt="Roxwood Hospital" class="h-6 w-6 object-contain" style="height: 24px; width: 24px; max-width: 24px; max-height: 24px; object-fit: contain;" title="Roxwood Hospital">
                     </div>
-                    <div class="leading-none">
-                        <div class="text-sm font-bold text-white tracking-widest uppercase group-hover:text-sky-200 transition-colors duration-300">iMe</div>
+                    <div class="leading-tight">
+                        <div class="text-sm font-extrabold text-white tracking-widest uppercase group-hover:text-sky-200 transition-colors duration-300">iMe</div>
                         <div class="text-[10px] text-sky-200/80 tracking-wide">Portal Medis</div>
                     </div>
                 </a>
 
                 {{-- Mobile Toggle --}}
                 <div class="sm:hidden flex items-center">
-                    <button id="mobile-menu-button" class="text-white p-2 rounded-lg hover:bg-white/10 focus:outline-none transition-all duration-300">
+                    <button id="mobile-menu-button" class="text-white p-2 rounded-lg hover:bg-white/10 focus:outline-none transition-all duration-300" aria-label="Buka Menu">
                         <i class="fas fa-bars text-lg"></i>
                     </button>
                 </div>
 
-                {{-- Desktop Menu --}}
-                <div class="hidden sm:flex items-center gap-1.5" id="desktop-menu">
-                    <!-- PWA Install Button -->
-                    <button type="button" onclick="triggerPwaInstall()" class="pwa-install-trigger inline-flex items-center gap-1.5 h-9 px-3 bg-gradient-to-r from-sky-500 to-cyan-500 hover:from-sky-600 hover:to-cyan-600 text-white text-xs font-bold rounded-lg border border-sky-400/40 transition-all duration-200 whitespace-nowrap shadow-md">
-                        <i class="fas fa-download text-xs text-amber-300"></i>
-                        <span>Instal Aplikasi</span>
-                    </button>
-
+                {{-- Desktop 3-Zone Navigation --}}
+                <div class="hidden sm:flex flex-1 items-center justify-between gap-4 min-w-0" id="desktop-menu">
                     @guest
-                        <button onclick="openRecruitmentModal()" class="inline-flex items-center gap-1.5 h-9 px-3 bg-white/10 hover:bg-white/20 text-white text-xs font-medium rounded-lg border border-white/20 transition-all duration-200 whitespace-nowrap">
-                            <i class="fas fa-user-plus text-sm"></i><span>Recruitment</span>
-                        </button>
-                        <a href="{{ route('staff.login') }}" class="inline-flex items-center gap-1.5 h-9 px-3 bg-sky-500/30 hover:bg-sky-500/50 text-white text-xs font-semibold rounded-lg border border-sky-400/40 transition-all duration-200 whitespace-nowrap">
-                            <i class="fas fa-user-md text-sm"></i><span>Login Staf</span>
-                        </a>
+                        <div></div>
+                        <div class="flex items-center gap-2">
+                            <button type="button" onclick="triggerPwaInstall()" class="pwa-install-trigger inline-flex items-center gap-1.5 h-9 px-3 text-sky-100 hover:text-white hover:bg-white/10 text-xs font-medium rounded-lg transition-all duration-200 whitespace-nowrap">
+                                <i class="fas fa-download text-xs text-amber-300"></i>
+                                <span>Instal App</span>
+                            </button>
+                            <button onclick="openRecruitmentModal()" class="inline-flex items-center gap-1.5 h-9 px-3 text-sky-100 hover:text-white hover:bg-white/10 text-xs font-medium rounded-lg transition-all duration-200 whitespace-nowrap">
+                                <i class="fas fa-user-plus text-sm"></i><span>Recruitment</span>
+                            </button>
+                            <a href="{{ route('staff.login') }}" class="inline-flex items-center gap-1.5 h-9 px-4 bg-sky-500 hover:bg-sky-400 text-white text-xs font-bold rounded-lg shadow-md transition-all duration-200 whitespace-nowrap">
+                                <i class="fas fa-user-md text-sm"></i><span>Login Staf</span>
+                            </a>
+                        </div>
                     @endguest
-                    
+
                     @auth
                         @php
                             $currentUser = auth()->user();
@@ -1474,7 +1475,6 @@
                                 || $currentUser->isManagerOrAbove()
                                 || in_array($currentRoleName, ['dokter_spesialis', 'supervisor', 'staff_manager', 'manajer', 'executive', 'admin']);
 
-                            // Only check database if not already determined by role and user is medical staff
                             if (!$isKonsulenUser && $currentUser->isStaff()) {
                                 try {
                                     $isKonsulenUser = \App\Models\StaseApplication::where('konsulen_id', $currentUser->id)->exists();
@@ -1494,7 +1494,7 @@
                                 }
                             }
 
-                            // Unread messages count (queried once, reused everywhere in nav)
+                            // Unread messages count
                             try {
                                 $unreadMessagesCount = \App\Models\MemberMessage::where('receiver_id', $currentUser->id)
                                     ->where('is_read', false)
@@ -1502,371 +1502,385 @@
                             } catch (\Throwable $e) {
                                 $unreadMessagesCount = 0;
                             }
-                        @endphp
 
-                        {{-- User Badge / Direct Link to Member Profile --}}
-                        <a href="{{ route('staff.members.show', auth()->id()) }}" 
-                           class="hidden xl:inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 text-white border border-white/15 hover:border-white/30 px-3 h-9 rounded-lg mr-1 transition-all duration-200 group" 
-                           title="Lihat Profil Anggota: {{ auth()->user()->name }}">
-                            <i class="fas fa-user-circle text-sky-300 group-hover:text-sky-200 text-sm"></i>
-                            <span class="text-white/90 group-hover:text-white text-xs font-medium max-w-[120px] truncate">{{ auth()->user()->name }}</span>
-                        </a>
-
-                        {{-- Dashboard --}}
-                        <a href="{{ route('staff.dashboard') }}" class="inline-flex items-center gap-1.5 h-9 px-3 bg-white/10 hover:bg-white/20 text-white text-xs font-medium rounded-lg border border-white/20 transition-all duration-200 whitespace-nowrap">
-                            <i class="fas fa-tachometer-alt text-sm"></i><span>Dashboard</span>
-                        </a>
-
-                        {{-- Anatomy Tubuh --}}
-                        <a href="{{ \Illuminate\Support\Facades\Route::has('staff.anatomy') ? route('staff.anatomy') : url('/staff/anatomy') }}" class="inline-flex items-center gap-1.5 h-9 px-3 {{ request()->routeIs('staff.anatomy') ? 'bg-cyan-500/30 border-cyan-300/60 ring-1 ring-cyan-300/50' : 'bg-white/10 hover:bg-white/20 border-white/20' }} text-white text-xs font-medium rounded-lg border transition-all duration-200 whitespace-nowrap" title="Buka Viewer Anatomy Tubuh 3D">
-                            <i class="fas fa-brain text-sm text-cyan-300"></i><span>Anatomy Tubuh</span>
-                        </a>
-
-                        {{-- Profil --}}
-                        <a href="{{ route('staff.profile') }}" class="inline-flex items-center gap-1.5 h-9 px-3 bg-white/10 hover:bg-white/20 text-white text-xs font-medium rounded-lg border border-white/20 transition-all duration-200 whitespace-nowrap">
-                            <i class="fas fa-user-cog text-sm"></i><span>Profil</span>
-                        </a>
-
-                        {{-- Tanya AI Button in Navbar --}}
-                        @if(\App\Models\AiSetting::getSettings()->enabled)
-                        <button type="button" onclick="openFullAiModal()" class="inline-flex items-center gap-1.5 h-9 px-3.5 bg-gradient-to-r from-sky-500 to-cyan-500 hover:from-sky-400 hover:to-cyan-400 text-white text-xs font-bold rounded-lg shadow-md shadow-sky-950/30 border border-sky-300/40 transition-all duration-200 whitespace-nowrap active:scale-95 group" title="Buka Gemini AI Assistant">
-                            <span class="w-2 h-2 rounded-full bg-emerald-300 animate-pulse"></span>
-                            <svg class="w-3.5 h-3.5 text-amber-300 group-hover:rotate-12 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456Z"/>
-                            </svg>
-                            <span>Tanya AI</span>
-                        </button>
-                        @endif
-
-                        {{-- Menu Staf Dropdown --}}
-                        <div class="relative group">
-                            <button class="inline-flex items-center gap-1.5 h-9 px-3 bg-white/10 hover:bg-white/20 text-white text-xs font-medium rounded-lg border border-white/20 transition-all duration-200 whitespace-nowrap">
-                                <i class="fas fa-th-large text-sm text-sky-300"></i>
-                                <span>Menu Staf</span>
-                                @if($unreadMessagesCount > 0)
-                                    <span class="inline-flex items-center justify-center w-4 h-4 bg-red-500 text-white text-[9px] font-bold rounded-full animate-pulse">{{ $unreadMessagesCount }}</span>
-                                @else
-                                    <i class="fas fa-chevron-down text-[9px] opacity-60"></i>
-                                @endif
-                            </button>
-                            <div class="absolute left-0 top-full mt-2 w-56 bg-white rounded-xl shadow-2xl border border-gray-100 opacity-0 invisible group-hover:opacity-100 group-hover:visible translate-y-1 group-hover:translate-y-0 transition-all duration-200 z-[9999] dropdown-scrollable" style="max-height: calc(100vh - 110px) !important; max-height: calc(100dvh - 110px) !important; overflow-y: auto !important; overflow-x: hidden !important; -webkit-overflow-scrolling: touch !important; overscroll-behavior: contain !important;">
-                                <div class="px-3 pt-2.5 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-gray-400 border-b border-gray-100">Fitur Staf</div>
-                                <div class="py-1">
-                                    <a href="{{ route('staff.members.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors">
-                                        <i class="fas fa-users w-4 text-sky-500 text-sm"></i> Anggota Staf
-                                    </a>
-                                    <a href="{{ route('staff.certificates.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors">
-                                        <i class="fas fa-award w-4 text-amber-500 text-sm"></i> Sertifikat &amp; Lisensi
-                                    </a>
-                                    <a href="{{ route('staff.messages.index') }}" class="flex items-center justify-between px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors">
-                                        <span class="flex items-center gap-2.5"><i class="fas fa-envelope w-4 text-cyan-500 text-sm"></i> Pesan Internal</span>
-                                        @if($unreadMessagesCount > 0)
-                                            <span class="inline-flex items-center justify-center w-5 h-5 bg-red-500 text-white text-[9px] font-bold rounded-full animate-pulse">{{ $unreadMessagesCount }}</span>
-                                        @endif
-                                    </a>
-                                    <a href="{{ route('staff.voting.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors">
-                                        <i class="fas fa-vote-yea w-4 text-indigo-500 text-sm"></i> Voting & Poll
-                                    </a>
-                                    <a href="{{ route('staff.manager-evaluations.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors">
-                                        <i class="fas fa-star w-4 text-amber-500 text-sm"></i> Penilaian Manajer
-                                    </a>
-                                    <button type="button" onclick="triggerPwaInstall()" class="pwa-install-trigger w-full text-left flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors">
-                                        <i class="fas fa-download w-4 text-sky-500 text-sm"></i> Instal Aplikasi
-                                    </button>
-                                    <a href="{{ route('staff.payroll.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors">
-                                        <i class="fas fa-money-bill-wave w-4 text-emerald-500 text-sm"></i> Gaji Saya
-                                    </a>
-                                    <a href="{{ route('staff.benefits.oplas') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-purple-700 hover:bg-purple-50 hover:text-purple-900 font-semibold transition-colors">
-                                        <i class="fas fa-magic w-4 text-purple-500 text-sm"></i> Oplas Gratis EMS
-                                    </a>
-                                    @if(auth()->user()->isAdmin() || strtolower(trim(auth()->user()->role?->name ?? '')) !== 'trainee')
-                                        <a href="{{ route('staff.operations.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors">
-                                            <i class="fas fa-file-medical w-4 text-emerald-500 text-sm"></i> Rekam Medis
-                                        </a>
-                                    @endif
-                                </div>
-                            </div>
-                        </div>
-
-                        {{-- Admin Dropdown --}}
-                        @if(auth()->user()->hasPermission('manage_users') || auth()->user()->hasPermission('manage_doctor_schedules') || auth()->user()->hasPermission('view_reports') || auth()->user()->hasPermission('view_attendance_reports') || auth()->user()->hasPermission('access_live_chat') || auth()->user()->hasPermission('access_feedback') || auth()->user()->isExecutiveOrAbove() || auth()->user()->isManagerOrAbove())
-                        <div class="relative group">
-                            <button class="inline-flex items-center gap-1.5 h-9 px-3 bg-white/10 hover:bg-white/20 text-white text-xs font-medium rounded-lg border border-white/20 transition-all duration-200 whitespace-nowrap">
-                                <i class="fas fa-user-shield text-sm text-amber-300"></i>
-                                <span>Admin</span>
-                                <i class="fas fa-chevron-down text-[9px] opacity-60"></i>
-                            </button>
-                            <div class="absolute right-0 top-full mt-2 w-60 bg-white rounded-xl shadow-2xl border border-gray-100 opacity-0 invisible group-hover:opacity-100 group-hover:visible translate-y-1 group-hover:translate-y-0 transition-all duration-200 z-[9999] dropdown-scrollable" style="max-height: calc(100vh - 110px) !important; max-height: calc(100dvh - 110px) !important; overflow-y: auto !important; overflow-x: hidden !important; -webkit-overflow-scrolling: touch !important; overscroll-behavior: contain !important;">
-                                <div class="px-3 pt-2.5 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-gray-400 border-b border-gray-100">Panel Admin</div>
-                                <div class="py-1">
-                                    @if(auth()->user()->hasPermission('manage_users') || auth()->user()->isManagerOrAbove())
-                                        <a href="{{ route('admin.staff.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-users-cog w-4 text-slate-500 text-sm"></i> Manajemen Staf</a>
-                                    @endif
-                                    @if(auth()->user()->hasPermission('manage_users') || auth()->user()->hasPermission('manage_doctor_schedules'))
-                                        <a href="{{ route('admin.doctor-schedules.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-calendar-alt w-4 text-blue-500 text-sm"></i> Jadwal Dokter</a>
-                                    @endif
-                                    @if(auth()->user()->hasPermission('manage_users'))
-                                        <a href="{{ route('admin.voting.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-poll-h w-4 text-indigo-500 text-sm"></i> Kelola Voting</a>
-                                    @endif
-                                    @if(auth()->user()->hasPermission('access_live_chat'))
-                                        <a href="{{ route('admin.chat.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-comments w-4 text-green-500 text-sm"></i> Live Chat</a>
-                                    @endif
-                                    @if(auth()->user()->hasPermission('access_feedback'))
-                                        <a href="{{ route('admin.feedback.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-comment-dots w-4 text-orange-500 text-sm"></i> Laporan & Masukan</a>
-                                    @endif
-                                    @if(auth()->user()->isAdmin())
-                                        <a href="{{ route('admin.organizational-structure.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-sitemap w-4 text-teal-500 text-sm"></i> Struktural EMS</a>
-                                        <a href="{{ route('admin.roles.permissions') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-shield-alt w-4 text-violet-500 text-sm"></i> Role Permissions</a>
-                                        <a href="{{ route('admin.ai-settings.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-robot w-4 text-sky-500 text-sm"></i> Pengaturan AI</a>
-                                    @endif
-                                    @if(auth()->user()->hasPermission('view_reports') || auth()->user()->hasPermission('view_attendance_reports'))
-                                        <div class="my-1 border-t border-gray-100"></div>
-                                        <a href="{{ route('admin.attendance-reports.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-chart-bar w-4 text-sky-500 text-sm"></i> Laporan Absensi</a>
-                                    @endif
-                                    @if(auth()->user()->isAdmin())
-                                        <a href="{{ route('admin.meeting-requests.index') }}" class="flex items-center justify-between px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors">
-                                            <span class="flex items-center gap-2.5"><i class="fas fa-clipboard-check w-4 text-yellow-500 text-sm"></i> Meeting Requests</span>
-                                            @php $pendingMeetingCount = \App\Models\MeetingRequest::pending()->count(); @endphp
-                                            @if($pendingMeetingCount > 0)<span class="inline-flex items-center justify-center min-w-[20px] h-5 bg-yellow-400 text-gray-800 text-[9px] font-bold px-1.5 rounded-full">{{ $pendingMeetingCount }}</span>@endif
-                                        </a>
-                                        <a href="{{ route('admin.duty-tracking.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-trophy w-4 text-amber-500 text-sm"></i> Duty Tracking</a>
-                                    @endif
-                                    @if(auth()->user()->isAdmin() || auth()->user()->isManagerOrAbove())
-                                        <a href="{{ route('admin.inactive-staff.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-user-slash w-4 text-red-500 text-sm"></i> Staf Tidak Aktif</a>
-                                    @endif
-                                    @php
-                                        $userHospitalNav = strtolower(trim(auth()->user()->hospital ?? 'alta'));
-                                        $isAltaStaffNav  = ($userHospitalNav === 'alta') || (auth()->user()->isAdmin() && $userHospitalNav !== 'roxwood');
-                                    @endphp
-                                    @if(auth()->user()->isExecutiveOrAbove() && $isAltaStaffNav)
-                                        <div class="my-1 border-t border-gray-100"></div>
-                                        <a href="{{ route('admin.sub-roles.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-layer-group w-4 text-indigo-500 text-sm"></i> Sub-Jabatan / Divisi (Alta)</a>
-                                    @endif
-                                </div>
-                            </div>
-                        </div>
-                        @endif
-
-                        {{-- ═══ PORTAL MANAJEMEN ALTA HOSPITAL (RBAC-Aware, Khusus Alta) ═══ --}}
-                        @php
-                            $userHospital = strtolower(trim(auth()->user()->hospital ?? 'alta'));
-                            $isAltaMember = ($userHospital === 'alta') || (auth()->user()->isAdmin() && $userHospital !== 'roxwood');
-                            $canSeePortal = auth()->user()->isStaff() && $isAltaMember;
-                            $isGa     = $isAltaMember && (auth()->user()->isAdmin() || auth()->user()->isExecutiveOrAbove() || auth()->user()->isInDivision('ga'));
-                            $isMsl    = $isAltaMember && (auth()->user()->isAdmin() || auth()->user()->isExecutiveOrAbove() || auth()->user()->isInDivision('msl'));
-                            $isPnd    = $isAltaMember && (auth()->user()->isAdmin() || auth()->user()->isExecutiveOrAbove() || auth()->user()->isInDivision('pnd'));
-                            $isIe     = $isAltaMember && (auth()->user()->isAdmin() || auth()->user()->isExecutiveOrAbove() || auth()->user()->isInDivision('ie'));
-                            $isComdis = $isAltaMember && (auth()->user()->isAdmin() || auth()->user()->isExecutiveOrAbove() || auth()->user()->isInDivision('comdis'));
-                        @endphp
-                        @if($canSeePortal)
-                        <div class="relative group">
-                            <button class="inline-flex items-center gap-1.5 h-9 px-3 bg-white/10 hover:bg-white/20 text-white text-xs font-medium rounded-lg border border-white/20 transition-all duration-200 whitespace-nowrap">
-                                <i class="fas fa-hospital-alt text-sm text-rose-300"></i>
-                                <span>Portal Alta</span>
-                                <i class="fas fa-chevron-down text-[9px] opacity-60"></i>
-                            </button>
-                            <div class="absolute right-0 top-full mt-2 w-64 bg-white rounded-xl shadow-2xl border border-gray-100 opacity-0 invisible group-hover:opacity-100 group-hover:visible translate-y-1 group-hover:translate-y-0 transition-all duration-200 z-[9999] dropdown-scrollable" style="max-height: calc(100vh - 110px) !important; max-height: calc(100dvh - 110px) !important; overflow-y: auto !important; overflow-x: hidden !important; -webkit-overflow-scrolling: touch !important; overscroll-behavior: contain !important;">
-                                {{-- Semua Anggota --}}
-                                <div class="px-3 pt-2.5 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-gray-400 border-b border-gray-100">Pengajuan Saya</div>
-                                <div class="py-1">
-                                    <a href="{{ route('portal.leave.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition-colors">
-                                        <i class="fas fa-calendar-check w-4 text-rose-400 text-sm"></i> Pengajuan Cuti
-                                    </a>
-                                    <a href="{{ route('portal.leave.public-list') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition-colors">
-                                        <i class="fas fa-users-slash w-4 text-rose-400 text-sm"></i> Jadwal Cuti Medis
-                                    </a>
-                                    <a href="{{ route('portal.resignation.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-orange-50 hover:text-orange-700 transition-colors">
-                                        <i class="fas fa-file-signature w-4 text-orange-400 text-sm"></i> Pengajuan Resign
-                                    </a>
-                                    <a href="{{ route('portal.stase.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-700 transition-colors">
-                                        <i class="fas fa-graduation-cap w-4 text-blue-400 text-sm"></i> Pengajuan Stase
-                                    </a>
-                                    <a href="{{ route('portal.vehicle-cert.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-amber-50 hover:text-amber-700 transition-colors">
-                                        <i class="fas fa-car w-4 text-amber-500 text-sm"></i> Pengajuan Sertifikat Kendaraan
-                                    </a>
-                                    <a href="{{ route('portal.operation-cert.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
-                                        <i class="fas fa-award w-4 text-emerald-500 text-sm"></i> Pengajuan Sertifikat Operasi
-                                    </a>
-                                    <a href="{{ route('portal.promotion.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-violet-50 hover:text-violet-700 transition-colors">
-                                        <i class="fas fa-level-up-alt w-4 text-violet-400 text-sm"></i> Kenaikan Jabatan
-                                    </a>
-                                    <a href="{{ route('credit-score.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-teal-50 hover:text-teal-700 transition-colors">
-                                        <i class="fas fa-star-half-alt w-4 text-teal-400 text-sm"></i> Credit Score Saya
-                                    </a>
-                                    <a href="{{ route('portal.interview.apply-form') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-indigo-50 hover:text-indigo-700 transition-colors">
-                                        <i class="fas fa-user-plus w-4 text-indigo-500 text-sm"></i> Pengajuan Role Interviewer
-                                    </a>
-                                    <a href="{{ route('portal.training.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
-                                        <i class="fas fa-graduation-cap w-4 text-emerald-500 text-sm"></i> Pendaftaran Pelatihan
-                                    </a>
-                                </div>
-
-                                {{-- Divisi-specific --}}
-                                @if($isGa || $isMsl || $isPnd || $isIe || $isComdis)
-                                <div class="px-3 pt-2.5 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-gray-400 border-b border-t border-gray-100 mt-1">Kelola Divisi</div>
-                                <div class="py-1">
-                                    @if($isGa)
-                                    <a href="{{ route('portal.ga.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-amber-50 hover:text-amber-700 transition-colors">
-                                        <i class="fas fa-car w-4 text-amber-500 text-sm"></i> GA: Sertifikat Kendaraan
-                                    </a>
-                                    @endif
-                                    @if($isMsl)
-                                    <a href="{{ route('portal.msl.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-teal-50 hover:text-teal-700 transition-colors">
-                                        <i class="fas fa-stethoscope w-4 text-teal-500 text-sm"></i> MSL: Sertifikat Visum
-                                    </a>
-                                    <a href="{{ route('portal.msl.stase.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-teal-50 hover:text-teal-700 transition-colors">
-                                        <i class="fas fa-book-medical w-4 text-teal-400 text-sm"></i> MSL: Kelola Stase
-                                    </a>
-                                    @endif
-                                    @if($isPnd)
-                                    <a href="{{ route('portal.recruitment.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
-                                        <i class="fas fa-bullhorn w-4 text-emerald-500 text-sm"></i> PND: Kelola Recruitment
-                                    </a>
-                                    <a href="{{ route('portal.pnd.cert-index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-green-50 hover:text-green-700 transition-colors">
-                                        <i class="fas fa-award w-4 text-green-400 text-sm"></i> PND: Sertifikat Operasi
-                                    </a>
-                                    <a href="{{ route('portal.promotion.period.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-violet-50 hover:text-violet-700 transition-colors">
-                                        <i class="fas fa-toggle-on w-4 text-violet-500 text-sm"></i> PND: Periode Kenaikan
-                                    </a>
-                                    <a href="{{ route('portal.promotion.applications') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-violet-50 hover:text-violet-700 transition-colors">
-                                        <i class="fas fa-clipboard-list w-4 text-violet-400 text-sm"></i> PND: Review Kenaikan
-                                    </a>
-                                    <a href="{{ route('portal.pnd.training.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
-                                        <i class="fas fa-tasks w-4 text-emerald-500 text-sm"></i> PND: Kelola Pelatihan
-                                    </a>
-                                    @endif
-                                    @if($isIe)
-                                    <a href="{{ route('portal.recruitment.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
-                                        <i class="fas fa-bullhorn w-4 text-emerald-500 text-sm"></i> IE: Kelola Recruitment
-                                    </a>
-                                    <a href="{{ route('portal.ie.roles.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-sky-50 hover:text-sky-700 transition-colors">
-                                        <i class="fas fa-user-tag w-4 text-sky-500 text-sm"></i> IE: Manajemen Jabatan
-                                    </a>
-                                    <a href="{{ route('portal.ie.pemutihan.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-sky-50 hover:text-sky-700 transition-colors">
-                                        <i class="fas fa-calendar-times w-4 text-sky-500 text-sm"></i> IE: Pemutihan Duty
-                                    </a>
-                                    <a href="{{ route('portal.ie.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-sky-50 hover:text-sky-700 transition-colors">
-                                        <i class="fas fa-file-contract w-4 text-sky-500 text-sm"></i> IE: Kontrak Medis
-                                    </a>
-                                    <a href="{{ route('portal.leave.manage') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition-colors">
-                                        <i class="fas fa-calendar-alt w-4 text-rose-500 text-sm"></i> IE: Kelola Cuti
-                                    </a>
-                                    <a href="{{ route('portal.resignation.manage.ie') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-orange-50 hover:text-orange-700 transition-colors">
-                                        <i class="fas fa-hand-holding-usd w-4 text-orange-400 text-sm"></i> IE: Denda Resign
-                                    </a>
-                                    <a href="{{ route('portal.resignation.logs') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
-                                        <i class="fas fa-archive w-4 text-emerald-500 text-sm"></i> IE: Log Resign
-                                    </a>
-                                    @endif
-                                    @if($isComdis)
-                                    <a href="{{ route('credit-score.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
-                                        <i class="fas fa-balance-scale w-4 text-emerald-500 text-sm"></i> Comdis: Credit Score
-                                    </a>
-                                    @endif
-                                </div>
-                                @endif
-
-                                {{-- PND: Verifikasi Resign --}}
-                                @if($isPnd)
-                                <div class="py-1 border-t border-gray-100">
-                                    <a href="{{ route('portal.resignation.manage.pnd') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-orange-50 hover:text-orange-700 transition-colors">
-                                        <i class="fas fa-check-circle w-4 text-orange-400 text-sm"></i> PND: Verifikasi Resign
-                                    </a>
-                                </div>
-                                @endif
-
-                                {{-- Konsulen --}}
-                                @if(!empty($isKonsulenUser))
-                                <div class="py-1 border-t border-gray-100">
-                                    <a href="{{ route('portal.stase.konsulen.index') }}" class="flex items-center justify-between px-3 py-2 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-700 transition-colors">
-                                        <div class="flex items-center gap-2.5">
-                                            <i class="fas fa-user-check w-4 text-blue-400 text-sm"></i> Konsulen: Setujui Stase
-                                        </div>
-                                        @if(!empty($pendingKonsulenCount) && $pendingKonsulenCount > 0)
-                                            <span class="bg-amber-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">{{ $pendingKonsulenCount }}</span>
-                                        @endif
-                                    </a>
-                                </div>
-                                @endif
-
-                                {{-- Interviewer --}}
-                                @if(auth()->user()->isInterviewer())
-                                <div class="py-1 border-t border-gray-100">
-                                    <a href="{{ route('portal.interview.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-indigo-50 hover:text-indigo-700 transition-colors">
-                                        <i class="fas fa-user-tie w-4 text-indigo-500 text-sm"></i> Interviewer: Calon Medis
-                                    </a>
-                                </div>
-                                @else
-                                <div class="py-1 border-t border-gray-100">
-                                    <a href="{{ route('portal.interview.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-xs text-gray-600 hover:bg-indigo-50 hover:text-indigo-700 transition-colors">
-                                        <i class="fas fa-user-plus w-4 text-indigo-400 text-xs"></i> Ajukan Jadi Interviewer
-                                    </a>
-                                </div>
-                                @endif
-                            </div>
-                        </div>
-                        @endif
-
-                        {{-- Gaji Dropdown --}}
-                        @php
+                            // Unread salary funds count
                             $navUnreadFundsCount = 0;
                             try {
                                 if (\Illuminate\Support\Facades\Schema::hasTable('salary_fund_allocations')) {
                                     \App\Models\SalaryFundAllocation::ensureExtendedColumns();
-                                    $navUnreadFundsCount = \App\Models\SalaryFundAllocation::where('recipient_id', auth()->id())
+                                    $navUnreadFundsCount = \App\Models\SalaryFundAllocation::where('recipient_id', $currentUser->id)
                                         ->whereNull('recipient_seen_at')
                                         ->count();
                                 }
                             } catch (\Throwable $e) {
                                 $navUnreadFundsCount = 0;
                             }
+
+                            // Portal Alta visibility
+                            $userHospital = strtolower(trim($currentUser->hospital ?? 'alta'));
+                            $isAltaMember = ($userHospital === 'alta') || ($currentUser->isAdmin() && $userHospital !== 'roxwood');
+                            $canSeePortal = $currentUser->isStaff() && $isAltaMember;
+                            $isGa     = $isAltaMember && ($currentUser->isAdmin() || $currentUser->isExecutiveOrAbove() || $currentUser->isInDivision('ga'));
+                            $isMsl    = $isAltaMember && ($currentUser->isAdmin() || $currentUser->isExecutiveOrAbove() || $currentUser->isInDivision('msl'));
+                            $isPnd    = $isAltaMember && ($currentUser->isAdmin() || $currentUser->isExecutiveOrAbove() || $currentUser->isInDivision('pnd'));
+                            $isIe     = $isAltaMember && ($currentUser->isAdmin() || $currentUser->isExecutiveOrAbove() || $currentUser->isInDivision('ie'));
+                            $isComdis = $isAltaMember && ($currentUser->isAdmin() || $currentUser->isExecutiveOrAbove() || $currentUser->isInDivision('comdis'));
+
+                            // Short first name for clean user pill
+                            $shortFirstName = \Illuminate\Support\Str::words(trim($currentUser->name), 1, '');
                         @endphp
 
-                        <div class="relative group">
-                            <button class="relative inline-flex items-center gap-1.5 h-9 px-3 bg-white/10 hover:bg-white/20 text-white text-xs font-medium rounded-lg border border-white/20 transition-all duration-200 whitespace-nowrap">
-                                <i class="fas fa-wallet text-sm text-emerald-300"></i>
-                                <span>Gaji</span>
-                                @if($navUnreadFundsCount > 0)
-                                    <span class="inline-flex items-center justify-center min-w-[18px] h-4 px-1 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black animate-pulse">{{ $navUnreadFundsCount }}</span>
-                                @endif
-                                <i class="fas fa-chevron-down text-[9px] opacity-60"></i>
-                            </button>
-                            <div class="absolute right-0 top-full mt-2 w-56 bg-white rounded-xl shadow-2xl border border-gray-100 opacity-0 invisible group-hover:opacity-100 group-hover:visible translate-y-1 group-hover:translate-y-0 transition-all duration-200 z-[9999] dropdown-scrollable" style="max-height: calc(100vh - 110px) !important; max-height: calc(100dvh - 110px) !important; overflow-y: auto !important; overflow-x: hidden !important; -webkit-overflow-scrolling: touch !important; overscroll-behavior: contain !important;">
-                                <div class="px-3 pt-2.5 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-gray-400 border-b border-gray-100">Penggajian</div>
-                                <div class="py-1">
-                                    <a href="{{ route('staff.payroll.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-50 transition-colors">
-                                        <i class="fas fa-money-bill-wave w-4 text-emerald-500 text-sm"></i> Gaji Saya
-                                    </a>
-                                    <a href="{{ route('staff.salary-funds.index') }}" class="flex items-center justify-between gap-2 px-3 py-2 text-sm font-medium text-sky-700 hover:bg-sky-50 transition-colors">
-                                        <span class="flex items-center gap-2.5">
-                                            <i class="fas fa-hand-holding-usd w-4 text-sky-500 text-sm"></i> Tracking Gaji
-                                        </span>
-                                        @if($navUnreadFundsCount > 0)
-                                            <span class="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black animate-pulse">{{ $navUnreadFundsCount }} Baru</span>
+                        {{-- ZONE 2: Clean Ghost Center Navigation --}}
+                        <div class="flex items-center gap-1 lg:gap-1.5 mx-auto">
+                            {{-- Dashboard --}}
+                            <a href="{{ route('staff.dashboard') }}"
+                               class="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold rounded-lg transition-all duration-200 whitespace-nowrap {{ request()->routeIs('staff.dashboard') ? 'bg-white/15 text-white shadow-xs' : 'text-sky-100/90 hover:text-white hover:bg-white/10' }}">
+                                <i class="fas fa-tachometer-alt text-xs opacity-80"></i>
+                                <span>Dashboard</span>
+                            </a>
+
+                            {{-- Menu Staf Dropdown (includes Anatomy Tubuh 3D) --}}
+                            <div class="relative group">
+                                <button class="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold rounded-lg transition-all duration-200 whitespace-nowrap {{ request()->routeIs('staff.anatomy', 'staff.members.*', 'staff.certificates.*', 'staff.messages.*', 'staff.voting.*', 'staff.operations.*', 'staff.benefits.*') ? 'bg-white/15 text-white shadow-xs' : 'text-sky-100/90 hover:text-white hover:bg-white/10' }}">
+                                    <i class="fas fa-th-large text-xs text-sky-300"></i>
+                                    <span>Menu Staf</span>
+                                    @if($unreadMessagesCount > 0)
+                                        <span class="inline-flex items-center justify-center min-w-[18px] h-4 px-1 bg-rose-500 text-white text-[9px] font-bold rounded-full animate-pulse">{{ $unreadMessagesCount }}</span>
+                                    @else
+                                        <i class="fas fa-chevron-down text-[9px] opacity-60"></i>
+                                    @endif
+                                </button>
+                                <div class="absolute left-0 top-full mt-2 w-60 bg-white rounded-xl shadow-2xl border border-gray-100 opacity-0 invisible group-hover:opacity-100 group-hover:visible translate-y-1 group-hover:translate-y-0 transition-all duration-200 z-[9999] dropdown-scrollable" style="max-height: calc(100vh - 110px) !important; max-height: calc(100dvh - 110px) !important; overflow-y: auto !important; overflow-x: hidden !important; -webkit-overflow-scrolling: touch !important; overscroll-behavior: contain !important;">
+                                    <div class="px-3 pt-2.5 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-gray-400 border-b border-gray-100">Fitur Staf</div>
+                                    <div class="py-1">
+                                        <a href="{{ \Illuminate\Support\Facades\Route::has('staff.anatomy') ? route('staff.anatomy') : url('/staff/anatomy') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-sky-700 hover:bg-sky-50 hover:text-sky-800 font-medium transition-colors">
+                                            <i class="fas fa-brain w-4 text-cyan-500 text-sm"></i> Anatomy Tubuh 3D
+                                        </a>
+                                        <a href="{{ route('staff.members.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors">
+                                            <i class="fas fa-users w-4 text-sky-500 text-sm"></i> Anggota Staf
+                                        </a>
+                                        <a href="{{ route('staff.certificates.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors">
+                                            <i class="fas fa-award w-4 text-amber-500 text-sm"></i> Sertifikat &amp; Lisensi
+                                        </a>
+                                        <a href="{{ route('staff.messages.index') }}" class="flex items-center justify-between px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors">
+                                            <span class="flex items-center gap-2.5"><i class="fas fa-envelope w-4 text-cyan-500 text-sm"></i> Pesan Internal</span>
+                                            @if($unreadMessagesCount > 0)
+                                                <span class="inline-flex items-center justify-center w-5 h-5 bg-red-500 text-white text-[9px] font-bold rounded-full animate-pulse">{{ $unreadMessagesCount }}</span>
+                                            @endif
+                                        </a>
+                                        <a href="{{ route('staff.voting.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors">
+                                            <i class="fas fa-vote-yea w-4 text-indigo-500 text-sm"></i> Voting &amp; Poll
+                                        </a>
+                                        <a href="{{ route('staff.manager-evaluations.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors">
+                                            <i class="fas fa-star w-4 text-amber-500 text-sm"></i> Penilaian Manajer
+                                        </a>
+                                        <a href="{{ route('staff.benefits.oplas') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-purple-700 hover:bg-purple-50 hover:text-purple-900 font-semibold transition-colors">
+                                            <i class="fas fa-magic w-4 text-purple-500 text-sm"></i> Oplas Gratis EMS
+                                        </a>
+                                        @if($currentUser->isAdmin() || strtolower(trim($currentUser->role?->name ?? '')) !== 'trainee')
+                                            <a href="{{ route('staff.operations.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors">
+                                                <i class="fas fa-file-medical w-4 text-emerald-500 text-sm"></i> Rekam Medis
+                                            </a>
                                         @endif
-                                    </a>
-                                    @if(auth()->user()->hasPermission('manage_payroll'))
-                                        <div class="my-1 border-t border-gray-100"></div>
-                                        <div class="px-3 pt-1 pb-1 text-[9px] font-bold uppercase tracking-wider text-gray-400">Kelola Admin</div>
-                                        <a href="{{ route('admin.payroll.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-list w-4 text-slate-500 text-sm"></i> Daftar Gaji Staf</a>
-                                        <a href="{{ route('admin.salary-settings.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-sliders-h w-4 text-blue-500 text-sm"></i> Atur Gaji</a>
-                                        @if(auth()->user()->isAdmin())
-                                            <div class="my-1 border-t border-gray-100"></div>
-                                            <a href="{{ route('admin.salary-logs.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-receipt w-4 text-amber-500 text-sm"></i> Log Uang Gaji</a>
-                                            <a href="{{ route('admin.reimbursements.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-file-invoice-dollar w-4 text-green-500 text-sm"></i> Reimbursement</a>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {{-- Portal Alta Dropdown --}}
+                            @if($canSeePortal)
+                            <div class="relative group">
+                                <button class="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold rounded-lg transition-all duration-200 whitespace-nowrap {{ request()->routeIs('portal.*') ? 'bg-white/15 text-white shadow-xs' : 'text-sky-100/90 hover:text-white hover:bg-white/10' }}">
+                                    <i class="fas fa-hospital-alt text-xs text-rose-300"></i>
+                                    <span>Portal Alta</span>
+                                    <i class="fas fa-chevron-down text-[9px] opacity-60"></i>
+                                </button>
+                                <div class="absolute left-0 lg:right-0 lg:left-auto top-full mt-2 w-64 bg-white rounded-xl shadow-2xl border border-gray-100 opacity-0 invisible group-hover:opacity-100 group-hover:visible translate-y-1 group-hover:translate-y-0 transition-all duration-200 z-[9999] dropdown-scrollable" style="max-height: calc(100vh - 110px) !important; max-height: calc(100dvh - 110px) !important; overflow-y: auto !important; overflow-x: hidden !important; -webkit-overflow-scrolling: touch !important; overscroll-behavior: contain !important;">
+                                    <div class="px-3 pt-2.5 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-gray-400 border-b border-gray-100">Pengajuan Saya</div>
+                                    <div class="py-1">
+                                        <a href="{{ route('portal.leave.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition-colors">
+                                            <i class="fas fa-calendar-check w-4 text-rose-400 text-sm"></i> Pengajuan Cuti
+                                        </a>
+                                        <a href="{{ route('portal.leave.public-list') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition-colors">
+                                            <i class="fas fa-users-slash w-4 text-rose-400 text-sm"></i> Jadwal Cuti Medis
+                                        </a>
+                                        <a href="{{ route('portal.resignation.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-orange-50 hover:text-orange-700 transition-colors">
+                                            <i class="fas fa-file-signature w-4 text-orange-400 text-sm"></i> Pengajuan Resign
+                                        </a>
+                                        <a href="{{ route('portal.stase.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-700 transition-colors">
+                                            <i class="fas fa-graduation-cap w-4 text-blue-400 text-sm"></i> Pengajuan Stase
+                                        </a>
+                                        <a href="{{ route('portal.vehicle-cert.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-amber-50 hover:text-amber-700 transition-colors">
+                                            <i class="fas fa-car w-4 text-amber-500 text-sm"></i> Pengajuan Sertifikat Kendaraan
+                                        </a>
+                                        <a href="{{ route('portal.operation-cert.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
+                                            <i class="fas fa-award w-4 text-emerald-500 text-sm"></i> Pengajuan Sertifikat Operasi
+                                        </a>
+                                        <a href="{{ route('portal.promotion.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-violet-50 hover:text-violet-700 transition-colors">
+                                            <i class="fas fa-level-up-alt w-4 text-violet-400 text-sm"></i> Kenaikan Jabatan
+                                        </a>
+                                        <a href="{{ route('credit-score.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-teal-50 hover:text-teal-700 transition-colors">
+                                            <i class="fas fa-star-half-alt w-4 text-teal-400 text-sm"></i> Credit Score Saya
+                                        </a>
+                                        <a href="{{ route('portal.interview.apply-form') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-indigo-50 hover:text-indigo-700 transition-colors">
+                                            <i class="fas fa-user-plus w-4 text-indigo-500 text-sm"></i> Pengajuan Role Interviewer
+                                        </a>
+                                        <a href="{{ route('portal.training.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
+                                            <i class="fas fa-graduation-cap w-4 text-emerald-500 text-sm"></i> Pendaftaran Pelatihan
+                                        </a>
+                                    </div>
+
+                                    @if($isGa || $isMsl || $isPnd || $isIe || $isComdis)
+                                    <div class="px-3 pt-2.5 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-gray-400 border-b border-t border-gray-100 mt-1">Kelola Divisi</div>
+                                    <div class="py-1">
+                                        @if($isGa)
+                                        <a href="{{ route('portal.ga.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-amber-50 hover:text-amber-700 transition-colors">
+                                            <i class="fas fa-car w-4 text-amber-500 text-sm"></i> GA: Sertifikat Kendaraan
+                                        </a>
                                         @endif
+                                        @if($isMsl)
+                                        <a href="{{ route('portal.msl.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-teal-50 hover:text-teal-700 transition-colors">
+                                            <i class="fas fa-stethoscope w-4 text-teal-500 text-sm"></i> MSL: Sertifikat Visum
+                                        </a>
+                                        <a href="{{ route('portal.msl.stase.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-teal-50 hover:text-teal-700 transition-colors">
+                                            <i class="fas fa-book-medical w-4 text-teal-400 text-sm"></i> MSL: Kelola Stase
+                                        </a>
+                                        @endif
+                                        @if($isPnd)
+                                        <a href="{{ route('portal.recruitment.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
+                                            <i class="fas fa-bullhorn w-4 text-emerald-500 text-sm"></i> PND: Kelola Recruitment
+                                        </a>
+                                        <a href="{{ route('portal.pnd.cert-index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-green-50 hover:text-green-700 transition-colors">
+                                            <i class="fas fa-award w-4 text-green-400 text-sm"></i> PND: Sertifikat Operasi
+                                        </a>
+                                        <a href="{{ route('portal.promotion.period.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-violet-50 hover:text-violet-700 transition-colors">
+                                            <i class="fas fa-toggle-on w-4 text-violet-500 text-sm"></i> PND: Periode Kenaikan
+                                        </a>
+                                        <a href="{{ route('portal.promotion.applications') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-violet-50 hover:text-violet-700 transition-colors">
+                                            <i class="fas fa-clipboard-list w-4 text-violet-400 text-sm"></i> PND: Review Kenaikan
+                                        </a>
+                                        <a href="{{ route('portal.pnd.training.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
+                                            <i class="fas fa-tasks w-4 text-emerald-500 text-sm"></i> PND: Kelola Pelatihan
+                                        </a>
+                                        @endif
+                                        @if($isIe)
+                                        <a href="{{ route('portal.recruitment.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
+                                            <i class="fas fa-bullhorn w-4 text-emerald-500 text-sm"></i> IE: Kelola Recruitment
+                                        </a>
+                                        <a href="{{ route('portal.ie.roles.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-sky-50 hover:text-sky-700 transition-colors">
+                                            <i class="fas fa-user-tag w-4 text-sky-500 text-sm"></i> IE: Manajemen Jabatan
+                                        </a>
+                                        <a href="{{ route('portal.ie.pemutihan.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-sky-50 hover:text-sky-700 transition-colors">
+                                            <i class="fas fa-calendar-times w-4 text-sky-500 text-sm"></i> IE: Pemutihan Duty
+                                        </a>
+                                        <a href="{{ route('portal.ie.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-sky-50 hover:text-sky-700 transition-colors">
+                                            <i class="fas fa-file-contract w-4 text-sky-500 text-sm"></i> IE: Kontrak Medis
+                                        </a>
+                                        <a href="{{ route('portal.leave.manage') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-rose-50 hover:text-rose-700 transition-colors">
+                                            <i class="fas fa-calendar-alt w-4 text-rose-500 text-sm"></i> IE: Kelola Cuti
+                                        </a>
+                                        <a href="{{ route('portal.resignation.manage.ie') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-orange-50 hover:text-orange-700 transition-colors">
+                                            <i class="fas fa-hand-holding-usd w-4 text-orange-400 text-sm"></i> IE: Denda Resign
+                                        </a>
+                                        <a href="{{ route('portal.resignation.logs') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
+                                            <i class="fas fa-archive w-4 text-emerald-500 text-sm"></i> IE: Log Resign
+                                        </a>
+                                        @endif
+                                        @if($isComdis)
+                                        <a href="{{ route('credit-score.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-emerald-50 hover:text-emerald-700 transition-colors">
+                                            <i class="fas fa-balance-scale w-4 text-emerald-500 text-sm"></i> Comdis: Credit Score
+                                        </a>
+                                        @endif
+                                    </div>
+                                    @endif
+
+                                    @if($isPnd)
+                                    <div class="py-1 border-t border-gray-100">
+                                        <a href="{{ route('portal.resignation.manage.pnd') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-orange-50 hover:text-orange-700 transition-colors">
+                                            <i class="fas fa-check-circle w-4 text-orange-400 text-sm"></i> PND: Verifikasi Resign
+                                        </a>
+                                    </div>
+                                    @endif
+
+                                    @if(!empty($isKonsulenUser))
+                                    <div class="py-1 border-t border-gray-100">
+                                        <a href="{{ route('portal.stase.konsulen.index') }}" class="flex items-center justify-between px-3 py-2 text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-700 transition-colors">
+                                            <div class="flex items-center gap-2.5">
+                                                <i class="fas fa-user-check w-4 text-blue-400 text-sm"></i> Konsulen: Setujui Stase
+                                            </div>
+                                            @if(!empty($pendingKonsulenCount) && $pendingKonsulenCount > 0)
+                                                <span class="bg-amber-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">{{ $pendingKonsulenCount }}</span>
+                                            @endif
+                                        </a>
+                                    </div>
+                                    @endif
+
+                                    @if($currentUser->isInterviewer())
+                                    <div class="py-1 border-t border-gray-100">
+                                        <a href="{{ route('portal.interview.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-indigo-50 hover:text-indigo-700 transition-colors">
+                                            <i class="fas fa-user-tie w-4 text-indigo-500 text-sm"></i> Interviewer: Calon Medis
+                                        </a>
+                                    </div>
+                                    @else
+                                    <div class="py-1 border-t border-gray-100">
+                                        <a href="{{ route('portal.interview.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-xs text-gray-600 hover:bg-indigo-50 hover:text-indigo-700 transition-colors">
+                                            <i class="fas fa-user-plus w-4 text-indigo-400 text-xs"></i> Ajukan Jadi Interviewer
+                                        </a>
+                                    </div>
                                     @endif
                                 </div>
                             </div>
+                            @endif
+
+                            {{-- Gaji Dropdown --}}
+                            <div class="relative group">
+                                <button class="relative inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold rounded-lg transition-all duration-200 whitespace-nowrap {{ request()->routeIs('staff.payroll.*', 'staff.salary-funds.*', 'admin.payroll.*', 'admin.salary-settings.*', 'admin.salary-logs.*', 'admin.reimbursements.*') ? 'bg-white/15 text-white shadow-xs' : 'text-sky-100/90 hover:text-white hover:bg-white/10' }}">
+                                    <i class="fas fa-wallet text-xs text-emerald-300"></i>
+                                    <span>Gaji</span>
+                                    @if($navUnreadFundsCount > 0)
+                                        <span class="inline-flex items-center justify-center min-w-[18px] h-4 px-1 rounded-full bg-amber-400 text-slate-950 text-[9px] font-black animate-pulse">{{ $navUnreadFundsCount }}</span>
+                                    @endif
+                                    <i class="fas fa-chevron-down text-[9px] opacity-60"></i>
+                                </button>
+                                <div class="absolute right-0 top-full mt-2 w-56 bg-white rounded-xl shadow-2xl border border-gray-100 opacity-0 invisible group-hover:opacity-100 group-hover:visible translate-y-1 group-hover:translate-y-0 transition-all duration-200 z-[9999] dropdown-scrollable" style="max-height: calc(100vh - 110px) !important; max-height: calc(100dvh - 110px) !important; overflow-y: auto !important; overflow-x: hidden !important; -webkit-overflow-scrolling: touch !important; overscroll-behavior: contain !important;">
+                                    <div class="px-3 pt-2.5 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-gray-400 border-b border-gray-100">Penggajian</div>
+                                    <div class="py-1">
+                                        <a href="{{ route('staff.payroll.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm font-medium text-emerald-700 hover:bg-emerald-50 transition-colors">
+                                            <i class="fas fa-money-bill-wave w-4 text-emerald-500 text-sm"></i> Gaji Saya
+                                        </a>
+                                        <a href="{{ route('staff.salary-funds.index') }}" class="flex items-center justify-between gap-2 px-3 py-2 text-sm font-medium text-sky-700 hover:bg-sky-50 transition-colors">
+                                            <span class="flex items-center gap-2.5">
+                                                <i class="fas fa-hand-holding-usd w-4 text-sky-500 text-sm"></i> Tracking Gaji
+                                            </span>
+                                            @if($navUnreadFundsCount > 0)
+                                                <span class="px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black animate-pulse">{{ $navUnreadFundsCount }} Baru</span>
+                                            @endif
+                                        </a>
+                                        @if($currentUser->hasPermission('manage_payroll'))
+                                            <div class="my-1 border-t border-gray-100"></div>
+                                            <div class="px-3 pt-1 pb-1 text-[9px] font-bold uppercase tracking-wider text-gray-400">Kelola Admin</div>
+                                            <a href="{{ route('admin.payroll.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-list w-4 text-slate-500 text-sm"></i> Daftar Gaji Staf</a>
+                                            <a href="{{ route('admin.salary-settings.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-sliders-h w-4 text-blue-500 text-sm"></i> Atur Gaji</a>
+                                            @if($currentUser->isAdmin())
+                                                <div class="my-1 border-t border-gray-100"></div>
+                                                <a href="{{ route('admin.salary-logs.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-receipt w-4 text-amber-500 text-sm"></i> Log Uang Gaji</a>
+                                                <a href="{{ route('admin.reimbursements.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-file-invoice-dollar w-4 text-green-500 text-sm"></i> Reimbursement</a>
+                                            @endif
+                                        @endif
+                                    </div>
+                                </div>
+                            </div>
+
+                            {{-- Admin Dropdown --}}
+                            @if($currentUser->hasPermission('manage_users') || $currentUser->hasPermission('manage_doctor_schedules') || $currentUser->hasPermission('view_reports') || $currentUser->hasPermission('view_attendance_reports') || $currentUser->hasPermission('access_live_chat') || $currentUser->hasPermission('access_feedback') || $currentUser->isExecutiveOrAbove() || $currentUser->isManagerOrAbove())
+                            <div class="relative group">
+                                <button class="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold rounded-lg transition-all duration-200 whitespace-nowrap {{ request()->routeIs('admin.staff.*', 'admin.doctor-schedules.*', 'admin.voting.*', 'admin.chat.*', 'admin.feedback.*', 'admin.organizational-structure.*', 'admin.roles.*', 'admin.ai-settings.*', 'admin.attendance-reports.*', 'admin.meeting-requests.*', 'admin.duty-tracking.*', 'admin.inactive-staff.*', 'admin.sub-roles.*') ? 'bg-white/15 text-white shadow-xs' : 'text-sky-100/90 hover:text-white hover:bg-white/10' }}">
+                                    <i class="fas fa-user-shield text-xs text-amber-300"></i>
+                                    <span>Admin</span>
+                                    <i class="fas fa-chevron-down text-[9px] opacity-60"></i>
+                                </button>
+                                <div class="absolute right-0 top-full mt-2 w-60 bg-white rounded-xl shadow-2xl border border-gray-100 opacity-0 invisible group-hover:opacity-100 group-hover:visible translate-y-1 group-hover:translate-y-0 transition-all duration-200 z-[9999] dropdown-scrollable" style="max-height: calc(100vh - 110px) !important; max-height: calc(100dvh - 110px) !important; overflow-y: auto !important; overflow-x: hidden !important; -webkit-overflow-scrolling: touch !important; overscroll-behavior: contain !important;">
+                                    <div class="px-3 pt-2.5 pb-1.5 text-[10px] font-bold uppercase tracking-widest text-gray-400 border-b border-gray-100">Panel Admin</div>
+                                    <div class="py-1">
+                                        @if($currentUser->hasPermission('manage_users') || $currentUser->isManagerOrAbove())
+                                            <a href="{{ route('admin.staff.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-users-cog w-4 text-slate-500 text-sm"></i> Manajemen Staf</a>
+                                        @endif
+                                        @if($currentUser->hasPermission('manage_users') || $currentUser->hasPermission('manage_doctor_schedules'))
+                                            <a href="{{ route('admin.doctor-schedules.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-calendar-alt w-4 text-blue-500 text-sm"></i> Jadwal Dokter</a>
+                                        @endif
+                                        @if($currentUser->hasPermission('manage_users'))
+                                            <a href="{{ route('admin.voting.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-poll-h w-4 text-indigo-500 text-sm"></i> Kelola Voting</a>
+                                        @endif
+                                        @if($currentUser->hasPermission('access_live_chat'))
+                                            <a href="{{ route('admin.chat.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-comments w-4 text-green-500 text-sm"></i> Live Chat</a>
+                                        @endif
+                                        @if($currentUser->hasPermission('access_feedback'))
+                                            <a href="{{ route('admin.feedback.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-comment-dots w-4 text-orange-500 text-sm"></i> Laporan &amp; Masukan</a>
+                                        @endif
+                                        @if($currentUser->isAdmin())
+                                            <a href="{{ route('admin.organizational-structure.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-sitemap w-4 text-teal-500 text-sm"></i> Struktural EMS</a>
+                                            <a href="{{ route('admin.roles.permissions') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-shield-alt w-4 text-violet-500 text-sm"></i> Role Permissions</a>
+                                            <a href="{{ route('admin.ai-settings.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-robot w-4 text-sky-500 text-sm"></i> Pengaturan AI</a>
+                                        @endif
+                                        @if($currentUser->hasPermission('view_reports') || $currentUser->hasPermission('view_attendance_reports'))
+                                            <div class="my-1 border-t border-gray-100"></div>
+                                            <a href="{{ route('admin.attendance-reports.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-chart-bar w-4 text-sky-500 text-sm"></i> Laporan Absensi</a>
+                                        @endif
+                                        @if($currentUser->isAdmin())
+                                            <a href="{{ route('admin.meeting-requests.index') }}" class="flex items-center justify-between px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors">
+                                                <span class="flex items-center gap-2.5"><i class="fas fa-clipboard-check w-4 text-yellow-500 text-sm"></i> Meeting Requests</span>
+                                                @php $pendingMeetingCount = \App\Models\MeetingRequest::pending()->count(); @endphp
+                                                @if($pendingMeetingCount > 0)<span class="inline-flex items-center justify-center min-w-[20px] h-5 bg-yellow-400 text-gray-800 text-[9px] font-bold px-1.5 rounded-full">{{ $pendingMeetingCount }}</span>@endif
+                                            </a>
+                                            <a href="{{ route('admin.duty-tracking.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-trophy w-4 text-amber-500 text-sm"></i> Duty Tracking</a>
+                                        @endif
+                                        @if($currentUser->isAdmin() || $currentUser->isManagerOrAbove())
+                                            <a href="{{ route('admin.inactive-staff.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-user-slash w-4 text-red-500 text-sm"></i> Staf Tidak Aktif</a>
+                                        @endif
+                                        @php
+                                            $userHospitalNav = strtolower(trim($currentUser->hospital ?? 'alta'));
+                                            $isAltaStaffNav  = ($userHospitalNav === 'alta') || ($currentUser->isAdmin() && $userHospitalNav !== 'roxwood');
+                                        @endphp
+                                        @if($currentUser->isExecutiveOrAbove() && $isAltaStaffNav)
+                                            <div class="my-1 border-t border-gray-100"></div>
+                                            <a href="{{ route('admin.sub-roles.index') }}" class="flex items-center gap-2.5 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 transition-colors"><i class="fas fa-layer-group w-4 text-indigo-500 text-sm"></i> Sub-Jabatan / Divisi (Alta)</a>
+                                        @endif
+                                    </div>
+                                </div>
+                            </div>
+                            @endif
                         </div>
 
-                        {{-- Logout --}}
-                        <form method="POST" action="{{ route('staff.logout') }}" class="inline">
-                            @csrf
-                            <button type="submit" class="inline-flex items-center gap-1.5 h-9 px-3 bg-red-500/15 hover:bg-red-500/30 text-red-300 hover:text-white text-xs font-medium rounded-lg border border-red-500/25 transition-all duration-200 whitespace-nowrap">
-                                <i class="fas fa-sign-out-alt text-sm"></i><span>Keluar</span>
+                        {{-- ZONE 3: Compact Right Utility Cluster (1 AI CTA + 1 User Menu) --}}
+                        <div class="flex items-center gap-2 shrink-0">
+                            @if(\App\Models\AiSetting::getSettings()->enabled)
+                            <button type="button" onclick="openFullAiModal()"
+                                class="inline-flex items-center gap-1.5 h-9 px-3.5 bg-gradient-to-r from-sky-500 to-cyan-500 hover:from-sky-400 hover:to-cyan-400 text-white text-xs font-bold rounded-full shadow-md shadow-sky-950/30 border border-sky-300/40 transition-all duration-200 whitespace-nowrap active:scale-95 group"
+                                title="Buka Gemini AI Assistant">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-300 animate-pulse"></span>
+                                <svg class="w-3.5 h-3.5 text-amber-200 group-hover:rotate-12 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456Z"/>
+                                </svg>
+                                <span>Tanya AI</span>
                             </button>
-                        </form>
+                            @endif
+
+                            {{-- User Profile Dropdown (consolidates Name + Profil + Instal App + Keluar) --}}
+                            <div class="relative group">
+                                <button type="button"
+                                    class="inline-flex items-center gap-2 h-9 pl-1.5 pr-3 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-semibold transition-all duration-200 whitespace-nowrap"
+                                    title="{{ $currentUser->name }}">
+                                    <span class="w-6 h-6 rounded-full bg-gradient-to-br from-sky-400 to-cyan-300 text-slate-950 font-black text-[11px] flex items-center justify-center shrink-0">
+                                        {{ strtoupper(substr($currentUser->name, 0, 1)) }}
+                                    </span>
+                                    <span class="hidden lg:inline max-w-[120px] truncate">{{ $shortFirstName }}</span>
+                                    <i class="fas fa-chevron-down text-[9px] opacity-65"></i>
+                                </button>
+                                <div class="absolute right-0 top-full mt-2 w-60 bg-white rounded-xl shadow-2xl border border-gray-100 opacity-0 invisible group-hover:opacity-100 group-hover:visible translate-y-1 group-hover:translate-y-0 transition-all duration-200 z-[9999] overflow-hidden">
+                                    <div class="px-3.5 py-3 bg-slate-50 border-b border-gray-100">
+                                        <div class="text-sm font-bold text-gray-900 truncate">{{ $currentUser->name }}</div>
+                                        <div class="text-[11px] text-gray-500 truncate">{{ $currentUser->role?->display_name ?? 'Staf Medis' }}</div>
+                                    </div>
+                                    <div class="py-1">
+                                        <a href="{{ route('staff.members.show', $currentUser->id) }}" class="flex items-center gap-2.5 px-3.5 py-2 text-sm text-gray-700 hover:bg-sky-50 hover:text-sky-700 transition-colors">
+                                            <i class="fas fa-id-badge w-4 text-sky-500 text-sm"></i> Profil Anggota Saya
+                                        </a>
+                                        <a href="{{ route('staff.profile') }}" class="flex items-center gap-2.5 px-3.5 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors">
+                                            <i class="fas fa-user-cog w-4 text-slate-500 text-sm"></i> Pengaturan Akun
+                                        </a>
+                                        <button type="button" onclick="triggerPwaInstall()" class="pwa-install-trigger w-full text-left flex items-center gap-2.5 px-3.5 py-2 text-sm text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors">
+                                            <i class="fas fa-download w-4 text-cyan-500 text-sm"></i> Instal Aplikasi
+                                        </button>
+                                        <div class="my-1 border-t border-gray-100"></div>
+                                        <form method="POST" action="{{ route('staff.logout') }}">
+                                            @csrf
+                                            <button type="submit" class="w-full text-left flex items-center gap-2.5 px-3.5 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 transition-colors">
+                                                <i class="fas fa-sign-out-alt w-4 text-red-500 text-sm"></i> Keluar
+                                            </button>
+                                        </form>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     @endauth
                 </div>
             </div>
