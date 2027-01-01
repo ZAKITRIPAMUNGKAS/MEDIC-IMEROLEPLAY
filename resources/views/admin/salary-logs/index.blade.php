@@ -114,6 +114,82 @@
                     </p>
                 </div>
             @else
+                {{-- Multi-Week / Multi-Session Remaining Fund Filter & Calculator --}}
+                @php
+                    $uniqueRecipients = $fundCards
+                        ->map(fn ($c) => $c['fund']->recipient)
+                        ->filter()
+                        ->unique('id')
+                        ->values();
+                @endphp
+                <div class="rounded-xl bg-gradient-to-br from-slate-900/75 to-sky-950/60 border border-cyan-400/30 p-4 sm:p-5 mb-5 space-y-4">
+                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                        <div>
+                            <h3 class="text-sm sm:text-base font-bold text-white flex items-center gap-2">
+                                <i class="fas fa-calculator text-cyan-300"></i>
+                                <span>Filter &amp; Hitung Sisa Uang Gaji (Beberapa Minggu)</span>
+                            </h3>
+                            <p class="text-xs text-sky-200/80 mt-0.5">
+                                Centang beberapa sesi/minggu di bawah atau gunakan tombol cepat untuk melihat total dana diberikan, terpakai, dan sisa gabungannya.
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                            <button type="button" onclick="selectMultiFunds('all')"
+                                class="px-2.5 py-1.5 rounded-lg bg-sky-500/25 hover:bg-sky-500/40 border border-sky-400/30 text-sky-100 text-[11px] font-semibold transition">
+                                Pilih Semua
+                            </button>
+                            <button type="button" onclick="selectMultiFunds('last4')"
+                                class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-white text-[11px] font-semibold transition">
+                                4 Minggu Terakhir
+                            </button>
+                            <button type="button" onclick="selectMultiFunds('last8')"
+                                class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 border border-white/15 text-white text-[11px] font-semibold transition">
+                                8 Minggu Terakhir
+                            </button>
+                            @foreach($uniqueRecipients as $rec)
+                                <button type="button" onclick="selectMultiFunds('recipient', {{ $rec->id }})"
+                                    class="px-2.5 py-1.5 rounded-lg bg-indigo-500/20 hover:bg-indigo-500/35 border border-indigo-400/30 text-indigo-100 text-[11px] font-semibold transition">
+                                    <i class="fas fa-user mr-1 text-[10px]"></i>{{ $rec->name }}
+                                </button>
+                            @endforeach
+                            <button type="button" onclick="selectMultiFunds('none')"
+                                class="px-2.5 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/30 text-rose-200 text-[11px] font-semibold transition">
+                                Reset
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                        <div class="rounded-xl bg-white/5 border border-white/10 p-3">
+                            <div class="text-[11px] text-sky-200/80">Minggu / Sesi Dipilih</div>
+                            <div class="text-lg sm:text-xl font-bold text-white mt-0.5" id="multiSelectedCount">0 sesi</div>
+                            <div class="text-[10px] text-sky-300/80" id="multiSelectedRange">Centang kartu di bawah</div>
+                        </div>
+                        <div class="rounded-xl bg-white/5 border border-white/10 p-3">
+                            <div class="text-[11px] text-sky-200/80">Total Dana Diberikan</div>
+                            <div class="text-lg sm:text-xl font-bold text-white mt-0.5" id="multiTotalAllocated">$0</div>
+                            <div class="text-[10px] text-sky-300/80">gabungan sesi dipilih</div>
+                        </div>
+                        <div class="rounded-xl bg-white/5 border border-white/10 p-3">
+                            <div class="text-[11px] text-sky-200/80">Total Sudah Terpakai</div>
+                            <div class="text-lg sm:text-xl font-bold text-emerald-300 mt-0.5" id="multiTotalSpent">$0</div>
+                            <div class="text-[10px] text-sky-300/80" id="multiTotalPaidCount">0 gaji dibayar</div>
+                        </div>
+                        <div class="rounded-xl bg-white/5 border border-white/10 p-3">
+                            <div class="text-[11px] text-sky-200/80" id="multiRemainingLabel">Sisa Dana Gabungan</div>
+                            <div class="text-lg sm:text-xl font-bold text-amber-200 mt-0.5" id="multiTotalRemaining">$0</div>
+                            <div class="text-[10px] text-sky-300/80" id="multiUsagePercent">0% terpakai</div>
+                        </div>
+                    </div>
+
+                    <div id="multiProgressWrap" class="hidden space-y-2">
+                        <div class="w-full h-2.5 rounded-full bg-white/10 overflow-hidden">
+                            <div id="multiProgressBar" class="h-full rounded-full bg-gradient-to-r from-emerald-400 to-cyan-400 transition-all duration-300" style="width: 0%"></div>
+                        </div>
+                        <div id="multiBreakdownList" class="rounded-lg bg-black/25 border border-white/10 p-3 space-y-1.5 text-xs max-h-48 overflow-y-auto"></div>
+                    </div>
+                </div>
+
                 <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     @foreach($fundCards as $card)
                         @php
@@ -121,11 +197,25 @@
                             $m = $card['metrics'];
                             $isSelected = $selectedFund && $selectedFund->id === $fund->id;
                         @endphp
-                        <div class="rounded-xl p-5 border transition-all {{ $isSelected ? 'bg-sky-500/20 border-sky-300 shadow-lg shadow-sky-900/40' : 'bg-slate-900/45 border-white/15 hover:border-sky-400/40' }}">
+                        <div class="fund-card-item rounded-xl p-5 border transition-all {{ $isSelected ? 'bg-sky-500/20 border-sky-300 shadow-lg shadow-sky-900/40' : 'bg-slate-900/45 border-white/15 hover:border-sky-400/40' }}" data-card-id="{{ $fund->id }}">
                             <div class="flex items-start justify-between gap-3 mb-3">
                                 <div class="min-w-0">
                                     <div class="flex flex-wrap items-center gap-2">
-                                        <h3 class="text-base font-bold text-white truncate">{{ $fund->title }}</h3>
+                                        <label class="inline-flex items-center gap-2 cursor-pointer select-none" title="Pilih untuk hitung sisa gabungan beberapa minggu">
+                                            <input type="checkbox"
+                                                class="fund-multi-check w-4 h-4 rounded border-white/30 bg-white/10 text-cyan-400 focus:ring-cyan-400 cursor-pointer"
+                                                data-fund-id="{{ $fund->id }}"
+                                                data-title="{{ $fund->title }}"
+                                                data-recipient-id="{{ $fund->recipient_id ?? '' }}"
+                                                data-recipient-name="{{ $fund->recipient?->name ?? 'Semua Pembayar' }}"
+                                                data-is-sub="{{ $fund->isSubAllocation() ? '1' : '0' }}"
+                                                data-allocated="{{ (int) $m['allocated_amount'] }}"
+                                                data-spent="{{ (int) $m['total_spent'] }}"
+                                                data-paid-count="{{ (int) $m['paid_count'] }}"
+                                                data-started-label="{{ $fund->started_at?->format('d M Y') ?? '-' }}"
+                                                onchange="recalcMultiFunds()">
+                                            <h3 class="text-base font-bold text-white truncate">{{ $fund->title }}</h3>
+                                        </label>
                                         @if($fund->isSubAllocation())
                                             <span class="px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider rounded-full bg-indigo-500/25 text-indigo-200 border border-indigo-400/40">
                                                 <i class="fas fa-share-alt mr-1"></i>Bagi Dana
@@ -786,5 +876,116 @@
             closeFundModal();
         }
     });
+
+    function formatUsd(num) {
+        const abs = Math.abs(Math.round(num));
+        return (num < 0 ? '-$' : '$') + abs.toLocaleString('en-US');
+    }
+
+    function selectMultiFunds(mode, recipientId = null) {
+        const checks = Array.from(document.querySelectorAll('.fund-multi-check'));
+        const mainChecks = checks.filter(c => c.dataset.isSub !== '1');
+
+        checks.forEach(c => { c.checked = false; });
+
+        if (mode === 'all') {
+            mainChecks.forEach(c => { c.checked = true; });
+        } else if (mode === 'last4') {
+            mainChecks.slice(0, 4).forEach(c => { c.checked = true; });
+        } else if (mode === 'last8') {
+            mainChecks.slice(0, 8).forEach(c => { c.checked = true; });
+        } else if (mode === 'recipient' && recipientId !== null) {
+            mainChecks
+                .filter(c => String(c.dataset.recipientId) === String(recipientId))
+                .forEach(c => { c.checked = true; });
+        }
+
+        recalcMultiFunds();
+    }
+
+    function recalcMultiFunds() {
+        const checks = Array.from(document.querySelectorAll('.fund-multi-check'));
+        const selected = checks.filter(c => c.checked);
+
+        checks.forEach(c => {
+            const card = c.closest('.fund-card-item');
+            if (!card) return;
+            card.classList.toggle('ring-2', c.checked);
+            card.classList.toggle('ring-cyan-400/70', c.checked);
+        });
+
+        let totalAllocated = 0;
+        let totalSpent = 0;
+        let totalPaidCount = 0;
+
+        selected.forEach(c => {
+            totalAllocated += parseInt(c.dataset.allocated || '0', 10);
+            totalSpent += parseInt(c.dataset.spent || '0', 10);
+            totalPaidCount += parseInt(c.dataset.paidCount || '0', 10);
+        });
+
+        const remaining = totalAllocated - totalSpent;
+        const isOver = totalAllocated > 0 && remaining < 0;
+        const pct = totalAllocated > 0 ? Math.round((totalSpent / totalAllocated) * 100) : 0;
+
+        const countEl = document.getElementById('multiSelectedCount');
+        const rangeEl = document.getElementById('multiSelectedRange');
+        const allocEl = document.getElementById('multiTotalAllocated');
+        const spentEl = document.getElementById('multiTotalSpent');
+        const paidEl = document.getElementById('multiTotalPaidCount');
+        const remLabelEl = document.getElementById('multiRemainingLabel');
+        const remEl = document.getElementById('multiTotalRemaining');
+        const pctEl = document.getElementById('multiUsagePercent');
+        const wrapEl = document.getElementById('multiProgressWrap');
+        const barEl = document.getElementById('multiProgressBar');
+        const listEl = document.getElementById('multiBreakdownList');
+
+        if (!countEl) return;
+
+        countEl.textContent = `${selected.length} sesi`;
+        if (selected.length === 0) {
+            rangeEl.textContent = 'Centang kartu di bawah';
+        } else {
+            const newest = selected[0].dataset.startedLabel;
+            const oldest = selected[selected.length - 1].dataset.startedLabel;
+            rangeEl.textContent = selected.length === 1 ? `Mulai ${newest}` : `${oldest} s/d ${newest}`;
+        }
+
+        allocEl.textContent = formatUsd(totalAllocated);
+        spentEl.textContent = formatUsd(totalSpent);
+        paidEl.textContent = `${totalPaidCount.toLocaleString('en-US')} gaji dibayar`;
+
+        remLabelEl.textContent = isOver ? 'Lebih Bayar Gabungan' : 'Sisa Dana Gabungan';
+        remEl.textContent = formatUsd(Math.abs(remaining));
+        remEl.className = 'text-lg sm:text-xl font-bold mt-0.5 ' + (isOver ? 'text-rose-300' : 'text-amber-200');
+        pctEl.textContent = `${pct}% terpakai`;
+
+        if (selected.length > 0) {
+            wrapEl.classList.remove('hidden');
+            barEl.style.width = `${Math.min(100, pct)}%`;
+            barEl.className = 'h-full rounded-full transition-all duration-300 ' + (isOver ? 'bg-rose-500' : 'bg-gradient-to-r from-emerald-400 to-cyan-400');
+
+            listEl.innerHTML = selected.map(c => {
+                const a = parseInt(c.dataset.allocated || '0', 10);
+                const s = parseInt(c.dataset.spent || '0', 10);
+                const r = a - s;
+                const rClass = r < 0 ? 'text-rose-300' : 'text-amber-200';
+                const rText = r < 0 ? `Lebih ${formatUsd(Math.abs(r))}` : `Sisa ${formatUsd(r)}`;
+                return `<div class="flex flex-wrap items-center justify-between gap-2 py-1 border-b border-white/5 last:border-0">
+                    <span class="text-white font-medium truncate">${c.dataset.title}</span>
+                    <span class="text-right whitespace-nowrap">
+                        <span class="text-sky-200">Dana ${formatUsd(a)}</span>
+                        <span class="text-white/30 mx-1">&middot;</span>
+                        <span class="text-emerald-300">Pakai ${formatUsd(s)}</span>
+                        <span class="text-white/30 mx-1">&middot;</span>
+                        <span class="${rClass} font-bold">${rText}</span>
+                    </span>
+                </div>`;
+            }).join('');
+        } else {
+            wrapEl.classList.add('hidden');
+            listEl.innerHTML = '';
+        }
+    }
 </script>
 @endsection
