@@ -43,12 +43,25 @@ class IeContractController extends Controller
             ->values();
 
         // Dropdown list: ONLY medical staff who do NOT yet have an active contract
-        $staffList = User::where('hospital', $hospital)
-            ->whereNotNull('role_id')
-            ->whereNotIn('id', $usersWithActiveContractIds)
+        $staffListQuery = User::where('users.hospital', $hospital)
+            ->whereNotNull('users.role_id')
             ->with(['role', 'medicRole'])
-            ->orderByRoleLevel()
-            ->get(['id', 'name', 'staff_id', 'citizen_id', 'role_id', 'medic_role_id', 'batch', 'is_active']);
+            ->orderByRoleLevel();
+
+        if ($usersWithActiveContractIds->isNotEmpty()) {
+            $staffListQuery->whereNotIn('users.id', $usersWithActiveContractIds->all());
+        }
+
+        $staffList = $staffListQuery->get([
+            'users.id',
+            'users.name',
+            'users.staff_id',
+            'users.citizen_id',
+            'users.role_id',
+            'users.medic_role_id',
+            'users.batch',
+            'users.is_active',
+        ]);
 
         // Counts for filter pills
         $totalContractsCount = MemberCertification::where('type', 'medical_contract')
@@ -62,17 +75,20 @@ class IeContractController extends Controller
         $uncontractedStaff = collect();
 
         if ($certStatus === 'belum') {
-            $uncontractedQuery = User::where('hospital', $hospital)
-                ->whereNotNull('role_id')
-                ->whereNotIn('id', $usersWithActiveContractIds)
+            $uncontractedQuery = User::where('users.hospital', $hospital)
+                ->whereNotNull('users.role_id')
                 ->with(['role', 'medicRole'])
                 ->orderByRoleLevel();
 
+            if ($usersWithActiveContractIds->isNotEmpty()) {
+                $uncontractedQuery->whereNotIn('users.id', $usersWithActiveContractIds->all());
+            }
+
             if ($search !== '') {
                 $uncontractedQuery->where(function ($q) use ($search) {
-                    $q->where('name', 'like', "%{$search}%")
-                        ->orWhere('staff_id', 'like', "%{$search}%")
-                        ->orWhere('citizen_id', 'like', "%{$search}%");
+                    $q->where('users.name', 'like', "%{$search}%")
+                        ->orWhere('users.staff_id', 'like', "%{$search}%")
+                        ->orWhere('users.citizen_id', 'like', "%{$search}%");
                 });
             }
 
